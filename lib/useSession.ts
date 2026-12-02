@@ -15,7 +15,10 @@ export function useSession(): Session | null {
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
       if (!s) router.replace("/");
-      else setSession(s);
+      else
+        setSession((prev) =>
+          prev && prev.access_token === s.access_token && prev.user.id === s.user.id ? prev : s
+        );
     });
     return () => sub.subscription.unsubscribe();
   }, [router]);

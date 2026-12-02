@@ -22,23 +22,24 @@ export default function Chats() {
     setChats(data || []);
   }, []);
 
+  const uid = session?.user.id;
   useEffect(() => {
-    if (!session) return;
+    if (!uid) return;
     load();
     supabase
       .from("profiles")
       .select("username")
-      .eq("id", session.user.id)
+      .eq("id", uid)
       .single()
       .then(({ data }) => setUsername(data?.username || ""));
     const ch = supabase
-      .channel("my-chats")
+      .channel(`my-chats-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_members" }, load)
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [session, load]);
+  }, [uid, load]);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();

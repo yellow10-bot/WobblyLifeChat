@@ -43,11 +43,12 @@ export default function ChatPage() {
     setReqs((r.data as unknown as Person[]) || []);
   }, [id]);
 
+  const uid = session?.user.id;
   useEffect(() => {
-    if (!session) return;
+    if (!uid) return;
     load();
     const ch = supabase
-      .channel(`chat-${id}`)
+      .channel(`chat-${id}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `chat_id=eq.${id}` }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_members", filter: `chat_id=eq.${id}` }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "join_requests", filter: `chat_id=eq.${id}` }, load)
@@ -58,7 +59,7 @@ export default function ChatPage() {
       clearInterval(poll);
       supabase.removeChannel(ch);
     };
-  }, [session, id, load]);
+  }, [uid, id, load]);
 
   useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [msgs]);
 
