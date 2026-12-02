@@ -80,7 +80,7 @@ export default function Chats() {
           <div className="mute">Nothing yet. Create a chat, or open a link someone sent you to request to join.</div>
         )}
         {chats.map((c) => (
-          <Link key={c.id} className="chatrow" href={`/chats/${c.id}`}>
+          <Link key={c.id} className="chatrow" href={`/chats/${c.id}`} prefetch={false}>
             {c.name}
             {c.owner_id === session.user.id && <span className="mute"> · you own this</span>}
           </Link>

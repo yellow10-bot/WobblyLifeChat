@@ -25,22 +25,31 @@ export default function ChatPage() {
   const endRef = useRef<HTMLDivElement>(null);
   const isOwner = !!me && chat?.owner_id === me;
 
+  const loading = useRef(false);
   const load = useCallback(async () => {
-    const { data: c } = await supabase.from("chats").select("name,owner_id").eq("id", id).maybeSingle();
-    if (!c) {
-      setState((s) => (s === "requested" ? s : "outsider"));
-      return;
+    if (loading.current) return;
+    loading.current = true;
+    try {
+      const { data: c } = await supabase.from("chats").select("name,owner_id").eq("id", id).maybeSingle();
+      if (!c) {
+        setState((s) => (s === "requested" ? s : "outsider"));
+        return;
+      }
+      setChat(c);
+      setState("member");
+      const [m, p, r] = await Promise.all([
+        supabase.from("messages").select("id,user_id,body,created_at,profiles(username)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
+        supabase.from("chat_members").select("user_id,profiles(username)").eq("chat_id", id),
+        supabase.from("join_requests").select("user_id,profiles(username)").eq("chat_id", id),
+      ]);
+      if (Array.isArray(m.data)) setMsgs([...(m.data as unknown as Msg[])].reverse());
+      if (Array.isArray(p.data)) setMembers(p.data as unknown as Person[]);
+      if (Array.isArray(r.data)) setReqs(r.data as unknown as Person[]);
+    } catch (e) {
+      console.error("load failed", e);
+    } finally {
+      loading.current = false;
     }
-    setChat(c);
-    setState("member");
-    const [m, p, r] = await Promise.all([
-      supabase.from("messages").select("id,user_id,body,created_at,profiles(username)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
-      supabase.from("chat_members").select("user_id,profiles(username)").eq("chat_id", id),
-      supabase.from("join_requests").select("user_id,profiles(username)").eq("chat_id", id),
-    ]);
-    setMsgs(((m.data as unknown as Msg[]) || []).reverse());
-    setMembers((p.data as unknown as Person[]) || []);
-    setReqs((r.data as unknown as Person[]) || []);
   }, [id]);
 
   const uid = session?.user.id;
@@ -54,7 +63,7 @@ export default function ChatPage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "join_requests", filter: `chat_id=eq.${id}` }, load)
       .subscribe();
     // Fallback so a removed/approved person's screen updates even if realtime hiccups.
-    const poll = setInterval(load, 8000);
+    const poll = setInterval(load, 15000);
     return () => {
       clearInterval(poll);
       supabase.removeChannel(ch);
@@ -116,7 +125,7 @@ export default function ChatPage() {
             </>
           )}
           {err && <div className="err">{err}</div>}
-          <Link className="mute" href="/chats">← Your chats</Link>
+          <Link className="mute" href="/chats" prefetch={false}>← Your chats</Link>
         </div>
       </div>
     );
@@ -125,7 +134,7 @@ export default function ChatPage() {
     <div className="chatlayout">
       <main className="main">
         <div className="chead">
-          <Link href="/chats">←</Link>
+          <Link href="/chats" prefetch={false}>←</Link>
           <b>{chat?.name}</b>
           <button className="ghost sm" onClick={copyLink}>Share link</button>
         </div>
