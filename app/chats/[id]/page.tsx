@@ -14,7 +14,7 @@ export default function ChatPage() {
   const session = useSession();
   const me = session?.user.id;
   const [state, setState] = useState<"loading" | "member" | "outsider" | "requested">("loading");
-  const [chat, setChat] = useState<{ name: string; owner_id: string } | null>(null);
+  const [chat, setChat] = useState<{ name: string; owner_id: string; is_listed: boolean } | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [members, setMembers] = useState<Person[]>([]);
   const [reqs, setReqs] = useState<Person[]>([]);
@@ -30,7 +30,7 @@ export default function ChatPage() {
     if (loading.current) return;
     loading.current = true;
     try {
-      const { data: c } = await supabase.from("chats").select("name,owner_id").eq("id", id).maybeSingle();
+      const { data: c } = await supabase.from("chats").select("name,owner_id,is_listed").eq("id", id).maybeSingle();
       if (!c) {
         setState((s) => (s === "requested" ? s : "outsider"));
         return;
@@ -208,6 +208,15 @@ export default function ChatPage() {
                 </div>
               ))}
             </div>
+            <label className="mute" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input
+                type="checkbox"
+                style={{ width: "auto" }}
+                checked={!!chat?.is_listed}
+                onChange={(e) => run(supabase.rpc("set_chat_listed", { p_chat: id, p_listed: e.target.checked }))}
+              />
+              Show this chat in "Find chats" so people can request to join
+            </label>
             <form onSubmit={add}>
               <h3 className="mute" style={{ margin: "0 0 6px", fontSize: 12, textTransform: "uppercase", letterSpacing: ".08em" }}>
                 Add by username

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { takeNext } from "@/lib/useSession";
 
 export default function Home() {
   const router = useRouter();
@@ -13,7 +14,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => data.session && router.replace("/chats"));
+    supabase.auth.getSession().then(({ data }) => data.session && router.replace(takeNext() || "/chats"));
   }, [router]);
 
   const submit = async (e: React.FormEvent) => {
@@ -32,7 +33,7 @@ export default function Home() {
       }
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      router.replace("/chats");
+      router.replace(takeNext() || "/chats");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Something went wrong");
     } finally {

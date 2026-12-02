@@ -6,18 +6,35 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 
 type Chat = { id: string; name: string; owner_id: string };
+type Listed = { id: string; name: string; owner_username: string; member_count: number; status: "member" | "requested" | "none" };
 
 export default function Chats() {
   const session = useSession();
   const router = useRouter();
   const [chats, setChats] = useState<Chat[]>([]);
+  const [pending, setPending] = useState<Record<string, number>>({});
+  const [found, setFound] = useState<Listed[]>([]);
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [err, setErr] = useState("");
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from("chats").select("id,name,owner_id").order("created_at", { ascending: false });
-    setChats(data || []);
+    try {
+      const [c, r, d] = await Promise.all([
+        supabase.from("chats").select("id,name,owner_id").order("created_at", { ascending: false }),
+        supabase.from("join_requests").select("chat_id"),
+        supabase.rpc("list_chats"),
+      ]);
+      if (Array.isArray(c.data)) setChats(c.data);
+      if (Array.isArray(r.data)) {
+        const counts: Record<string, number> = {};
+        for (const row of r.data as { chat_id: string }[]) counts[row.chat_id] = (counts[row.chat_id] || 0) + 1;
+        setPending(counts);
+      }
+      if (Array.isArray(d.data)) setFound(d.data as Listed[]);
+    } catch (e) {
+      console.error("load failed", e);
+    }
   }, []);
 
   const uid = session?.user.id;
@@ -32,9 +49,12 @@ export default function Chats() {
       .then(({ data }) => setUsername(data?.username || ""));
     const ch = supabase
       .channel(`my-chats-${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "chat_members" }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_members" }, () => void load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "join_requests" }, () => void load())
       .subscribe();
+    const poll = setInterval(() => void load(), 15000);
     return () => {
+      clearInterval(poll);
       supabase.removeChannel(ch);
     };
   }, [uid, load]);
@@ -48,7 +68,15 @@ export default function Chats() {
     router.push(`/chats/${data}`);
   };
 
+  const request = async (id: string) => {
+    setErr("");
+    const { error } = await supabase.rpc("request_join", { p_chat: id });
+    if (error) setErr(error.message);
+    load();
+  };
+
   if (!session) return null;
+  const toJoin = found.filter((f) => f.status !== "member");
 
   return (
     <div className="page">
@@ -75,18 +103,39 @@ export default function Chats() {
       </form>
 
       <div className="panel">
-        <h3>Chats ({chats.length})</h3>
-        {chats.length === 0 && (
-          <div className="mute">Nothing yet. Create a chat, or open a link someone sent you to request to join.</div>
-        )}
+        <h3>Your chats ({chats.length})</h3>
+        {chats.length === 0 && <div className="mute">You're not in any chats yet. Create one above, or request to join one below.</div>}
         {chats.map((c) => (
           <Link key={c.id} className="chatrow" href={`/chats/${c.id}`} prefetch={false}>
             {c.name}
             {c.owner_id === session.user.id && <span className="mute"> · you own this</span>}
+            {!!pending[c.id] && c.owner_id === session.user.id && (
+              <span style={{ color: "var(--accent)", fontWeight: 600 }}>
+                {" "}· {pending[c.id]} waiting to join
+              </span>
+            )}
           </Link>
         ))}
       </div>
 
+      <div className="panel">
+        <h3>Find chats to join ({toJoin.length})</h3>
+        {toJoin.length === 0 && <div className="mute">No other chats yet.</div>}
+        {toJoin.map((f) => (
+          <div className="person" key={f.id}>
+            <span className="nm">
+              {f.name} <span className="mute">by @{f.owner_username} · {f.member_count} {f.member_count === 1 ? "member" : "members"}</span>
+            </span>
+            {f.status === "requested" ? (
+              <span className="mute">Requested ✓</span>
+            ) : (
+              <button className="sm" onClick={() => request(f.id)}>
+                Request to join
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
       {err && <div className="err">{err}</div>}
     </div>
   );

@@ -131,3 +131,32 @@ grant  execute on function is_member(uuid), is_owner(uuid) to authenticated;
 
 -- Live updates
 alter publication supabase_realtime add table messages, chat_members, join_requests;
+
+
+-- Chat directory (added after first release)
+alter table chats add column is_listed boolean not null default true;
+
+create function list_chats() returns table(id uuid, name text, owner_username text, member_count bigint, status text)
+  language sql security definer stable set search_path = public as $$
+  select c.id, c.name, p.username,
+    (select count(*) from chat_members m where m.chat_id = c.id),
+    case
+      when exists (select 1 from chat_members m where m.chat_id = c.id and m.user_id = auth.uid()) then 'member'
+      when exists (select 1 from join_requests r where r.chat_id = c.id and r.user_id = auth.uid()) then 'requested'
+      else 'none'
+    end
+  from chats c join profiles p on p.id = c.owner_id
+  where auth.uid() is not null
+    and (c.is_listed or exists (select 1 from chat_members m where m.chat_id = c.id and m.user_id = auth.uid()))
+  order by c.created_at desc
+$$;
+
+create function set_chat_listed(p_chat uuid, p_listed boolean) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not is_owner(p_chat) then raise exception 'Only the chat owner can change this'; end if;
+  update chats set is_listed = p_listed where id = p_chat;
+end $$;
+
+revoke execute on function list_chats(), set_chat_listed(uuid, boolean) from public, anon;
+grant execute on function list_chats(), set_chat_listed(uuid, boolean) to authenticated;
