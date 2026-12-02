@@ -1,0 +1,212 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+import { useSession } from "@/lib/useSession";
+import Call from "@/components/Call";
+
+type Person = { user_id: string; profiles: { username: string } | null };
+type Msg = { id: number; user_id: string; body: string; created_at: string; profiles: { username: string } | null };
+
+export default function ChatPage() {
+  const { id } = useParams<{ id: string }>();
+  const session = useSession();
+  const me = session?.user.id;
+  const [state, setState] = useState<"loading" | "member" | "outsider" | "requested">("loading");
+  const [chat, setChat] = useState<{ name: string; owner_id: string } | null>(null);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [members, setMembers] = useState<Person[]>([]);
+  const [reqs, setReqs] = useState<Person[]>([]);
+  const [text, setText] = useState("");
+  const [addName, setAddName] = useState("");
+  const [err, setErr] = useState("");
+  const [outsiderName, setOutsiderName] = useState("");
+  const endRef = useRef<HTMLDivElement>(null);
+  const isOwner = !!me && chat?.owner_id === me;
+
+  const load = useCallback(async () => {
+    const { data: c } = await supabase.from("chats").select("name,owner_id").eq("id", id).maybeSingle();
+    if (!c) {
+      setState((s) => (s === "requested" ? s : "outsider"));
+      return;
+    }
+    setChat(c);
+    setState("member");
+    const [m, p, r] = await Promise.all([
+      supabase.from("messages").select("id,user_id,body,created_at,profiles(username)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
+      supabase.from("chat_members").select("user_id,profiles(username)").eq("chat_id", id),
+      supabase.from("join_requests").select("user_id,profiles(username)").eq("chat_id", id),
+    ]);
+    setMsgs(((m.data as unknown as Msg[]) || []).reverse());
+    setMembers((p.data as unknown as Person[]) || []);
+    setReqs((r.data as unknown as Person[]) || []);
+  }, [id]);
+
+  useEffect(() => {
+    if (!session) return;
+    load();
+    const ch = supabase
+      .channel(`chat-${id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `chat_id=eq.${id}` }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_members", filter: `chat_id=eq.${id}` }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "join_requests", filter: `chat_id=eq.${id}` }, load)
+      .subscribe();
+    // Fallback so a removed/approved person's screen updates even if realtime hiccups.
+    const poll = setInterval(load, 8000);
+    return () => {
+      clearInterval(poll);
+      supabase.removeChannel(ch);
+    };
+  }, [session, id, load]);
+
+  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [msgs]);
+
+  const requestJoin = async () => {
+    setErr("");
+    const { data, error } = await supabase.rpc("request_join", { p_chat: id });
+    if (error) return setErr(error.message);
+    setOutsiderName(data);
+    setState("requested");
+    load();
+  };
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const body = text.trim();
+    if (!body) return;
+    setText("");
+    const { error } = await supabase.from("messages").insert({ chat_id: id, user_id: me, body });
+    if (error) setErr(error.message);
+  };
+
+  const run = async (p: PromiseLike<{ error: { message: string } | null }>) => {
+    setErr("");
+    const { error } = await p;
+    if (error) setErr(error.message);
+    else load();
+  };
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addName.trim()) return;
+    await run(supabase.rpc("add_member", { p_chat: id, p_username: addName }));
+    setAddName("");
+  };
+
+  const copyLink = () => navigator.clipboard?.writeText(window.location.href).then(() => setErr("Link copied — people who open it can request to join."));
+
+  if (!session || state === "loading") return null;
+
+  if (state !== "member")
+    return (
+      <div className="center">
+        <div className="card">
+          <h1>{state === "requested" ? "Request sent" : "Join this chat?"}</h1>
+          {state === "requested" ? (
+            <div className="mute">
+              Waiting for the owner of {outsiderName ? `"${outsiderName}"` : "this chat"} to approve you. This page
+              updates automatically.
+            </div>
+          ) : (
+            <>
+              <div className="mute">You're not in this chat yet. Ask the owner to let you in.</div>
+              <button onClick={requestJoin}>Request to join</button>
+            </>
+          )}
+          {err && <div className="err">{err}</div>}
+          <Link className="mute" href="/chats">← Your chats</Link>
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="chatlayout">
+      <main className="main">
+        <div className="chead">
+          <Link href="/chats">←</Link>
+          <b>{chat?.name}</b>
+          <button className="ghost sm" onClick={copyLink}>Share link</button>
+        </div>
+        <div className="msgs">
+          {msgs.length === 0 && <div className="mute">No messages yet.</div>}
+          {msgs.map((m) => (
+            <div key={m.id} className={`msg ${m.user_id === me ? "me" : ""}`}>
+              <b>{m.profiles?.username || "?"}</b>
+              {m.body}
+              <span className="t">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+            </div>
+          ))}
+          <div ref={endRef} />
+        </div>
+        {err && <div className="banner">{err}</div>}
+        <form className="composer" onSubmit={send}>
+          <input placeholder="Message" value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} />
+          <button disabled={!text.trim()}>Send</button>
+        </form>
+      </main>
+
+      <aside className="rside">
+        <Call chatId={id} />
+
+        <div>
+          <h3 className="mute" style={{ margin: "0 0 6px", fontSize: 12, textTransform: "uppercase", letterSpacing: ".08em" }}>
+            Members ({members.length})
+          </h3>
+          {members.map((p) => (
+            <div className="person" key={p.user_id}>
+              <span className="nm">
+                {p.profiles?.username}
+                {p.user_id === chat?.owner_id ? " 👑" : ""}
+              </span>
+              {isOwner && p.user_id !== me && (
+                <button className="ghost sm" onClick={() => run(supabase.from("chat_members").delete().eq("chat_id", id).eq("user_id", p.user_id))}>
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+          {!isOwner && (
+            <button className="ghost sm" style={{ marginTop: 8 }} onClick={async () => {
+              await supabase.from("chat_members").delete().eq("chat_id", id).eq("user_id", me!);
+              window.location.href = "/chats";
+            }}>
+              Leave chat
+            </button>
+          )}
+        </div>
+
+        {isOwner && (
+          <>
+            <div>
+              <h3 className="mute" style={{ margin: "0 0 6px", fontSize: 12, textTransform: "uppercase", letterSpacing: ".08em" }}>
+                Requests ({reqs.length})
+              </h3>
+              {reqs.length === 0 && <div className="mute">No one waiting.</div>}
+              {reqs.map((p) => (
+                <div className="person" key={p.user_id}>
+                  <span className="nm">{p.profiles?.username}</span>
+                  <button className="ok sm" onClick={() => run(supabase.rpc("approve_request", { p_chat: id, p_user: p.user_id }))}>
+                    Let in
+                  </button>
+                  <button className="ghost sm" onClick={() => run(supabase.from("join_requests").delete().eq("chat_id", id).eq("user_id", p.user_id))}>
+                    Deny
+                  </button>
+                </div>
+              ))}
+            </div>
+            <form onSubmit={add}>
+              <h3 className="mute" style={{ margin: "0 0 6px", fontSize: 12, textTransform: "uppercase", letterSpacing: ".08em" }}>
+                Add by username
+              </h3>
+              <div className="row">
+                <input placeholder="username" value={addName} onChange={(e) => setAddName(e.target.value)} />
+                <button className="sm" disabled={!addName.trim()}>Add</button>
+              </div>
+            </form>
+          </>
+        )}
+      </aside>
+    </div>
+  );
+}

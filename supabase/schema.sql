@@ -1,0 +1,133 @@
+-- Run this once in Supabase: SQL Editor -> New query -> paste -> Run.
+
+create table profiles (
+  id uuid primary key references auth.users on delete cascade,
+  username text unique not null check (username ~ '^[a-z0-9_]{3,20}$'),
+  created_at timestamptz not null default now()
+);
+
+create table invites (
+  code text primary key,
+  created_at timestamptz not null default now(),
+  used_by uuid references profiles(id) on delete set null,
+  used_at timestamptz
+);
+alter table invites enable row level security;  -- no policies: only the server (service role) can touch it
+
+create table chats (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 1 and 60),
+  owner_id uuid not null references profiles(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create table chat_members (
+  chat_id uuid not null references chats(id) on delete cascade,
+  user_id uuid not null references profiles(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (chat_id, user_id)
+);
+
+create table join_requests (
+  chat_id uuid not null references chats(id) on delete cascade,
+  user_id uuid not null references profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (chat_id, user_id)
+);
+
+create table messages (
+  id bigint generated always as identity primary key,
+  chat_id uuid not null references chats(id) on delete cascade,
+  user_id uuid not null references profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+create index messages_chat_created on messages (chat_id, created_at);
+
+-- Helpers (security definer so policies don't recurse)
+create function is_member(c uuid) returns boolean
+  language sql security definer stable set search_path = public as
+  $$ select exists (select 1 from chat_members where chat_id = c and user_id = auth.uid()) $$;
+
+create function is_owner(c uuid) returns boolean
+  language sql security definer stable set search_path = public as
+  $$ select exists (select 1 from chats where id = c and owner_id = auth.uid()) $$;
+
+-- Row level security
+alter table profiles      enable row level security;
+alter table chats         enable row level security;
+alter table chat_members  enable row level security;
+alter table join_requests enable row level security;
+alter table messages      enable row level security;
+
+create policy "profiles readable" on profiles for select to authenticated using (true);
+
+create policy "members see chat" on chats for select to authenticated using (is_member(id));
+create policy "owner renames chat" on chats for update to authenticated using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy "owner deletes chat" on chats for delete to authenticated using (owner_id = auth.uid());
+
+create policy "members see members" on chat_members for select to authenticated using (is_member(chat_id));
+create policy "owner removes or self leaves" on chat_members for delete to authenticated
+  using ((is_owner(chat_id) and user_id <> auth.uid()) or user_id = auth.uid());
+
+create policy "see requests" on join_requests for select to authenticated using (is_owner(chat_id) or user_id = auth.uid());
+create policy "owner denies or self cancels" on join_requests for delete to authenticated using (is_owner(chat_id) or user_id = auth.uid());
+
+create policy "members read messages" on messages for select to authenticated using (is_member(chat_id));
+create policy "members post messages" on messages for insert to authenticated
+  with check (user_id = auth.uid() and is_member(chat_id));
+
+-- Actions (security definer RPCs)
+create function create_chat(p_name text) returns uuid
+  language plpgsql security definer set search_path = public as $$
+declare cid uuid;
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  insert into chats (name, owner_id) values (trim(p_name), auth.uid()) returning id into cid;
+  insert into chat_members (chat_id, user_id) values (cid, auth.uid());
+  return cid;
+end $$;
+
+create function add_member(p_chat uuid, p_username text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare uid uuid;
+begin
+  if not is_owner(p_chat) then raise exception 'Only the chat owner can add people'; end if;
+  select id into uid from profiles where username = lower(trim(p_username));
+  if uid is null then raise exception 'No user with that username'; end if;
+  insert into chat_members (chat_id, user_id) values (p_chat, uid) on conflict do nothing;
+  delete from join_requests where chat_id = p_chat and user_id = uid;
+end $$;
+
+create function request_join(p_chat uuid) returns text
+  language plpgsql security definer set search_path = public as $$
+declare cname text;
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  select name into cname from chats where id = p_chat;
+  if cname is null then raise exception 'Chat not found'; end if;
+  if not is_member(p_chat) then
+    insert into join_requests (chat_id, user_id) values (p_chat, auth.uid()) on conflict do nothing;
+  end if;
+  return cname;
+end $$;
+
+create function approve_request(p_chat uuid, p_user uuid) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not is_owner(p_chat) then raise exception 'Only the chat owner can approve'; end if;
+  if not exists (select 1 from join_requests where chat_id = p_chat and user_id = p_user) then
+    raise exception 'No such request';
+  end if;
+  insert into chat_members (chat_id, user_id) values (p_chat, p_user) on conflict do nothing;
+  delete from join_requests where chat_id = p_chat and user_id = p_user;
+end $$;
+
+-- Only signed-in users may call the actions
+revoke execute on function create_chat(text), add_member(uuid, text), request_join(uuid), approve_request(uuid, uuid) from public, anon;
+grant  execute on function create_chat(text), add_member(uuid, text), request_join(uuid), approve_request(uuid, uuid) to authenticated;
+revoke execute on function is_member(uuid), is_owner(uuid) from public, anon;
+grant  execute on function is_member(uuid), is_owner(uuid) to authenticated;
+
+-- Live updates
+alter publication supabase_realtime add table messages, chat_members, join_requests;
