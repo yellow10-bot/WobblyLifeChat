@@ -6,8 +6,15 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import Call from "@/components/Call";
 
-type Person = { user_id: string; profiles: { username: string } | null };
-type Msg = { id: number; user_id: string; body: string; created_at: string; profiles: { username: string } | null };
+type Person = { user_id: string; profiles: { username: string; is_admin: boolean } | null };
+type Msg = { id: number; user_id: string; body: string; created_at: string; profiles: { username: string; is_admin: boolean } | null };
+
+const Badge = ({ on }: { on?: boolean }) =>
+  on ? (
+    <span title="Admin" style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 6, background: "var(--accent)", color: "#fff", fontSize: 10, fontWeight: 700, letterSpacing: ".05em" }}>
+      🛡️ ADMIN
+    </span>
+  ) : null;
 
 export default function ChatPage() {
   const { id } = useParams<{ id: string }>();
@@ -38,9 +45,9 @@ export default function ChatPage() {
       setChat(c);
       setState("member");
       const [m, p, r] = await Promise.all([
-        supabase.from("messages").select("id,user_id,body,created_at,profiles(username)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
-        supabase.from("chat_members").select("user_id,profiles(username)").eq("chat_id", id),
-        supabase.from("join_requests").select("user_id,profiles(username)").eq("chat_id", id),
+        supabase.from("messages").select("id,user_id,body,created_at,profiles(username,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
+        supabase.from("chat_members").select("user_id,profiles(username,is_admin)").eq("chat_id", id),
+        supabase.from("join_requests").select("user_id,profiles(username,is_admin)").eq("chat_id", id),
       ]);
       if (Array.isArray(m.data)) setMsgs([...(m.data as unknown as Msg[])].reverse());
       if (Array.isArray(p.data)) setMembers(p.data as unknown as Person[]);
@@ -145,7 +152,7 @@ export default function ChatPage() {
           {msgs.length === 0 && <div className="mute">No messages yet.</div>}
           {msgs.map((m) => (
             <div key={m.id} className={`msg ${m.user_id === me ? "me" : ""}`}>
-              <b>{m.profiles?.username || "?"}</b>
+              <b>{m.profiles?.username || "?"}<Badge on={m.profiles?.is_admin} /></b>
               {m.body}
               <span className="t">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
             </div>
@@ -171,6 +178,7 @@ export default function ChatPage() {
               <span className="nm">
                 {p.profiles?.username}
                 {p.user_id === chat?.owner_id ? " 👑" : ""}
+                <Badge on={p.profiles?.is_admin} />
               </span>
               {isOwner && p.user_id !== me && (
                 <button className="ghost sm" onClick={() => run(supabase.from("chat_members").delete().eq("chat_id", id).eq("user_id", p.user_id))}>

@@ -160,3 +160,34 @@ end $$;
 
 revoke execute on function list_chats(), set_chat_listed(uuid, boolean) from public, anon;
 grant execute on function list_chats(), set_chat_listed(uuid, boolean) to authenticated;
+
+-- Admin role (added after first release). To make someone an admin, run in the SQL editor:
+--   update profiles set is_admin = true where username = 'their_username';
+alter table profiles add column is_admin boolean not null default false;
+
+create function is_admin() returns boolean
+  language sql security definer stable set search_path = public as
+  $$ select coalesce((select p.is_admin from profiles p where p.id = auth.uid()), false) $$;
+
+create or replace function is_member(c uuid) returns boolean
+  language sql security definer stable set search_path = public as
+  $$ select is_admin() or exists (select 1 from chat_members where chat_id = c and user_id = auth.uid()) $$;
+
+create or replace function list_chats() returns table(id uuid, name text, owner_username text, member_count bigint, status text)
+  language sql security definer stable set search_path = public as $$
+  select c.id, c.name, p.username,
+    (select count(*) from chat_members m where m.chat_id = c.id),
+    case
+      when is_admin() then 'member'
+      when exists (select 1 from chat_members m where m.chat_id = c.id and m.user_id = auth.uid()) then 'member'
+      when exists (select 1 from join_requests r where r.chat_id = c.id and r.user_id = auth.uid()) then 'requested'
+      else 'none'
+    end
+  from chats c join profiles p on p.id = c.owner_id
+  where auth.uid() is not null
+    and (is_admin() or c.is_listed or exists (select 1 from chat_members m where m.chat_id = c.id and m.user_id = auth.uid()))
+  order by c.created_at desc
+$$;
+
+revoke execute on function is_admin() from public, anon;
+grant execute on function is_admin() to authenticated;
