@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ADMIN_EMAIL, supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 
 type Chat = { id: string; name: string; owner_id: string };
@@ -14,8 +14,6 @@ export default function Chats() {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [err, setErr] = useState("");
-  const [inviteLink, setInviteLink] = useState("");
-  const isAdmin = !!ADMIN_EMAIL && session?.user.email?.toLowerCase() === ADMIN_EMAIL;
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("chats").select("id,name,owner_id").order("created_at", { ascending: false });
@@ -48,17 +46,6 @@ export default function Chats() {
     const { data, error } = await supabase.rpc("create_chat", { p_name: name });
     if (error) return setErr(error.message);
     router.push(`/chats/${data}`);
-  };
-
-  const makeInvite = async () => {
-    const r = await fetch("/api/invite", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${session!.access_token}` },
-    });
-    const j = await r.json();
-    if (!r.ok) return setErr(j.error);
-    setInviteLink(j.link);
-    navigator.clipboard?.writeText(j.link).catch(() => {});
   };
 
   if (!session) return null;
@@ -100,20 +87,6 @@ export default function Chats() {
         ))}
       </div>
 
-      {isAdmin && (
-        <div className="panel">
-          <h3>Invite someone to the app</h3>
-          <button className="sm" onClick={makeInvite} style={{ alignSelf: "flex-start" }}>
-            Create sign-up link
-          </button>
-          {inviteLink && (
-            <>
-              <input readOnly value={inviteLink} onFocus={(e) => e.target.select()} />
-              <div className="mute">Copied. Works once — whoever uses it creates their own account.</div>
-            </>
-          )}
-        </div>
-      )}
       {err && <div className="err">{err}</div>}
     </div>
   );

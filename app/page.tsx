@@ -9,16 +9,10 @@ export default function Home() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
-  const [code, setCode] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const c = new URLSearchParams(window.location.search).get("code");
-    if (c) {
-      setCode(c);
-      setMode("signup");
-    }
     supabase.auth.getSession().then(({ data }) => data.session && router.replace("/chats"));
   }, [router]);
 
@@ -31,7 +25,7 @@ export default function Home() {
         const r = await fetch("/api/signup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password, username, code }),
+          body: JSON.stringify({ email, password, username }),
         });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || "Sign up failed");
@@ -67,8 +61,6 @@ export default function Home() {
               onChange={(e) => setUsername(e.target.value)}
               required
             />
-            <input placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} />
-            <div className="mute">Sign-up is invite-only. Ask the owner for a code.</div>
           </>
         )}
         <input
