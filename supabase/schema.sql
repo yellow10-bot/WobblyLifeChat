@@ -191,3 +191,11 @@ $$;
 
 revoke execute on function is_admin() from public, anon;
 grant execute on function is_admin() to authenticated;
+
+-- Display names + admin delete (added after first release)
+alter table profiles add column display_name text;
+alter table profiles add constraint display_name_matches_username
+  check (display_name is null or (lower(display_name) = username and display_name ~ '^[A-Za-z0-9_]{3,20}$'));
+update profiles set display_name = username where display_name is null;
+alter policy "owner deletes chat" on chats using (owner_id = auth.uid() or is_admin());
+-- (list_chats now returns coalesce(p.display_name, p.username) as owner_username)

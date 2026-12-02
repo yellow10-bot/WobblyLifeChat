@@ -6,8 +6,10 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import Call from "@/components/Call";
 
-type Person = { user_id: string; profiles: { username: string; is_admin: boolean } | null };
-type Msg = { id: number; user_id: string; body: string; created_at: string; profiles: { username: string; is_admin: boolean } | null };
+type Person = { user_id: string; profiles: { username: string; display_name: string | null; is_admin: boolean } | null };
+type Msg = { id: number; user_id: string; body: string; created_at: string; profiles: { username: string; display_name: string | null; is_admin: boolean } | null };
+
+const nm = (p?: { username: string; display_name: string | null } | null) => p?.display_name || p?.username || "?";
 
 const Badge = ({ on }: { on?: boolean }) =>
   on ? (
@@ -29,6 +31,7 @@ export default function ChatPage() {
   const [addName, setAddName] = useState("");
   const [err, setErr] = useState("");
   const [outsiderName, setOutsiderName] = useState("");
+  const [myAdmin, setMyAdmin] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const isOwner = !!me && chat?.owner_id === me;
 
@@ -45,9 +48,9 @@ export default function ChatPage() {
       setChat(c);
       setState("member");
       const [m, p, r] = await Promise.all([
-        supabase.from("messages").select("id,user_id,body,created_at,profiles(username,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
-        supabase.from("chat_members").select("user_id,profiles(username,is_admin)").eq("chat_id", id),
-        supabase.from("join_requests").select("user_id,profiles(username,is_admin)").eq("chat_id", id),
+        supabase.from("messages").select("id,user_id,body,created_at,profiles(username,display_name,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
+        supabase.from("chat_members").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
+        supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
       ]);
       if (Array.isArray(m.data)) setMsgs([...(m.data as unknown as Msg[])].reverse());
       if (Array.isArray(p.data)) setMembers(p.data as unknown as Person[]);
@@ -63,6 +66,7 @@ export default function ChatPage() {
   useEffect(() => {
     if (!uid) return;
     load();
+    supabase.rpc("is_admin").then(({ data }) => setMyAdmin(data === true));
     const ch = supabase
       .channel(`chat-${id}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `chat_id=eq.${id}` }, load)
@@ -114,6 +118,15 @@ export default function ChatPage() {
     setAddName("");
   };
 
+  const del = async () => {
+    if (!window.confirm(`Delete "${chat?.name}" and all its messages for everyone? This can't be undone.`)) return;
+    setErr("");
+    const { data, error } = await supabase.from("chats").delete().eq("id", id).select("id");
+    if (error) return setErr(error.message);
+    if (!data?.length) return setErr("Couldn't delete this chat.");
+    window.location.href = "/chats";
+  };
+
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).then(() => setErr("Link copied — people who open it can request to join."));
 
   if (!session || state === "loading") return null;
@@ -145,14 +158,23 @@ export default function ChatPage() {
       <main className="main">
         <div className="chead">
           <Link href="/chats" prefetch={false}>←</Link>
-          <b>{chat?.name}</b>
+          <b>
+            {chat?.name}
+            <Badge on={myAdmin} />
+            {myAdmin && !members.some((m) => m.user_id === me) && <span className="mute"> · viewing as admin</span>}
+          </b>
           <button className="ghost sm" onClick={copyLink}>Share link</button>
+          {(isOwner || myAdmin) && (
+            <button className="ghost sm" onClick={del}>
+              Delete chat
+            </button>
+          )}
         </div>
         <div className="msgs">
           {msgs.length === 0 && <div className="mute">No messages yet.</div>}
           {msgs.map((m) => (
             <div key={m.id} className={`msg ${m.user_id === me ? "me" : ""}`}>
-              <b>{m.profiles?.username || "?"}<Badge on={m.profiles?.is_admin} /></b>
+              <b>{nm(m.profiles)}<Badge on={m.profiles?.is_admin} /></b>
               {m.body}
               <span className="t">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
             </div>
@@ -176,7 +198,7 @@ export default function ChatPage() {
           {members.map((p) => (
             <div className="person" key={p.user_id}>
               <span className="nm">
-                {p.profiles?.username}
+                {nm(p.profiles)}
                 {p.user_id === chat?.owner_id ? " 👑" : ""}
                 <Badge on={p.profiles?.is_admin} />
               </span>
@@ -187,7 +209,7 @@ export default function ChatPage() {
               )}
             </div>
           ))}
-          {!isOwner && (
+          {!isOwner && !myAdmin && (
             <button className="ghost sm" style={{ marginTop: 8 }} onClick={async () => {
               await supabase.from("chat_members").delete().eq("chat_id", id).eq("user_id", me!);
               window.location.href = "/chats";
@@ -206,7 +228,7 @@ export default function ChatPage() {
               {reqs.length === 0 && <div className="mute">No one waiting.</div>}
               {reqs.map((p) => (
                 <div className="person" key={p.user_id}>
-                  <span className="nm">{p.profiles?.username}</span>
+                  <span className="nm">{nm(p.profiles)}</span>
                   <button className="ok sm" onClick={() => run(supabase.rpc("approve_request", { p_chat: id, p_user: p.user_id }))}>
                     Let in
                   </button>

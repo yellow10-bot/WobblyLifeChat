@@ -16,6 +16,7 @@ export default function Chats() {
   const [found, setFound] = useState<Listed[]>([]);
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
   const [err, setErr] = useState("");
 
   const load = useCallback(async () => {
@@ -43,10 +44,13 @@ export default function Chats() {
     load();
     supabase
       .from("profiles")
-      .select("username")
+      .select("username,display_name,is_admin")
       .eq("id", uid)
       .single()
-      .then(({ data }) => setUsername(data?.username || ""));
+      .then(({ data }) => {
+        setUsername(data?.display_name || data?.username || "");
+        setIsAdmin(!!data?.is_admin);
+      });
     const ch = supabase
       .channel(`my-chats-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_members" }, () => void load())
@@ -83,6 +87,11 @@ export default function Chats() {
       <div className="top">
         <h1>Your chats</h1>
         <span className="mute">@{username}</span>
+        {isAdmin && (
+          <span title="Admin" style={{ padding: "1px 6px", borderRadius: 6, background: "var(--accent)", color: "#fff", fontSize: 10, fontWeight: 700, letterSpacing: ".05em" }}>
+            🛡️ ADMIN
+          </span>
+        )}
         <button
           className="ghost sm"
           onClick={async () => {

@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   if (typeof chatId !== "string") return NextResponse.json({ error: "chatId required" }, { status: 400 });
 
   const sb = admin();
-  const { data: p } = await sb.from("profiles").select("username,is_admin").eq("id", user.id).single();
+  const { data: p } = await sb.from("profiles").select("username,display_name,is_admin").eq("id", user.id).single();
   if (!p?.is_admin) {
     const { data: m } = await sb.from("chat_members").select("user_id").eq("chat_id", chatId).eq("user_id", user.id).maybeSingle();
     if (!m) return NextResponse.json({ error: "Not a member of this chat" }, { status: 403 });
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
 
   const at = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, {
     identity: user.id,
-    name: `${p?.username || "user"}${p?.is_admin ? " 🛡️" : ""}`,
+    name: `${p?.display_name || p?.username || "user"}${p?.is_admin ? " 🛡️" : ""}`,
     ttl: "1h",
   });
   at.addGrant({ room: `chat-${chatId}`, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false });
