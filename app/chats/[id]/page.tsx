@@ -70,7 +70,10 @@ export default function ChatPage() {
     };
   }, [uid, id, load]);
 
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [msgs]);
+  useEffect(() => {
+    // Braces matter: returning scrollIntoView()'s result makes React treat it as a cleanup function.
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [msgs]);
 
   const requestJoin = async () => {
     setErr("");

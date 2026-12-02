@@ -12,7 +12,11 @@ export default function Call({ chatId }: { chatId: string }) {
   const box = useRef<HTMLDivElement>(null);
   const roomRef = useRef<Room | null>(null);
 
-  useEffect(() => () => void roomRef.current?.disconnect(), []);
+  useEffect(() => {
+    return () => {
+      roomRef.current?.disconnect();
+    };
+  }, []);
 
   const join = async () => {
     setErr("");
