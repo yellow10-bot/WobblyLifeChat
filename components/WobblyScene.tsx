@@ -3,17 +3,17 @@ import { useEffect, useRef } from "react";
 
 type W = {
   x: number; y: number; vx: number; vy: number; dir: 1 | -1;
-  level: number; mode: "walk" | "fall" | "wait"; t: number; color: string; wait: number; scale: number;
+  n: number; mode: "walk" | "fall"; t: number; color: string; scale: number;
 };
 
 const COLORS = ["#ff7a45", "#4aa8ff", "#7ed957", "#ffcf3d", "#c77dff", "#ff6b9d"];
-const LEVEL_GAP = 120;
+const GAP = 120;
 const THICK = 12;
+const RISE = 28; // px/s the platforms climb
 
-// Even levels span the left 78% (open on the right); odd levels span the right 78% (open on the left).
-// A Wobbly walks to the open end, drops onto the level below, then walks to the other side.
-function span(level: number, w: number) {
-  return level % 2 === 0 ? { a: -10, b: w * 0.78 } : { a: w * 0.22, b: w + 10 };
+// Platform n: even n spans the left 78% (open on the right), odd n spans the right 78% (open on the left).
+function span(n: number, w: number) {
+  return n % 2 === 0 ? { a: -10, b: w * 0.78 } : { a: w * 0.22, b: w + 10 };
 }
 
 export default function WobblyScene() {
@@ -22,34 +22,33 @@ export default function WobblyScene() {
   useEffect(() => {
     const cv = ref.current!;
     const ctx = cv.getContext("2d")!;
-    let w = 0, h = 0, dpr = 1, levels = 5, raf = 0, last = performance.now();
-    const ground = () => h - 40;
-    const levelY = (k: number) => ground() - 50 - k * LEVEL_GAP;
+    let w = 0, h = 0, dpr = 1, raf = 0, last = performance.now(), scroll = 0;
+    const py = (n: number) => n * GAP - scroll;
     let ws: W[] = [];
 
-    const spawn = (i: number): W => {
-      const top = levels - 1;
-      const s = span(top, w);
-      const dir: 1 | -1 = top % 2 === 0 ? 1 : -1; // head toward the open end
-      const x = dir === 1 ? s.a + 30 + Math.random() * 60 : s.b - 30 - Math.random() * 60;
-      return { x, y: levelY(top), vx: 0, vy: 0, dir, level: top, mode: "walk", t: Math.random() * 6, color: COLORS[i % COLORS.length], wait: 0, scale: 0.9 + Math.random() * 0.25 };
+    const place = (o: W, n: number) => {
+      const s = span(n, w);
+      o.n = n; o.mode = "walk"; o.vx = o.vy = 0;
+      o.dir = n % 2 === 0 ? 1 : -1;
+      o.x = o.dir === 1 ? s.a + 40 + Math.random() * 120 : s.b - 40 - Math.random() * 120;
+      o.y = py(n);
     };
+    const lowN = () => Math.floor((scroll + h * 0.65) / GAP);
 
     const resize = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = window.innerWidth; h = window.innerHeight;
       cv.width = w * dpr; cv.height = h * dpr;
       cv.style.width = w + "px"; cv.style.height = h + "px";
-      levels = Math.max(3, Math.min(7, Math.floor((h - 120) / LEVEL_GAP)));
-      const n = w < 600 ? 4 : 6;
-      ws = Array.from({ length: n }, (_, i) => {
-        const o = spawn(i);
-        // stagger them over random levels so the scene starts full of life
-        o.level = Math.floor(Math.random() * levels);
-        const s = span(o.level, w);
+      const cnt = w < 600 ? 4 : 6;
+      const rows = Math.ceil(h / GAP);
+      ws = Array.from({ length: cnt }, (_, i) => {
+        const o: W = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, n: 0, mode: "walk", t: Math.random() * 6, color: COLORS[i % COLORS.length], scale: 0.9 + Math.random() * 0.25 };
+        const n = Math.floor(scroll / GAP) + 1 + Math.floor(Math.random() * rows);
+        place(o, n);
         o.dir = Math.random() < 0.5 ? 1 : -1;
+        const s = span(n, w);
         o.x = s.a + 40 + Math.random() * (s.b - s.a - 80);
-        o.y = levelY(o.level);
         return o;
       });
     };
@@ -114,10 +113,8 @@ export default function WobblyScene() {
       const g = ctx.createLinearGradient(0, 0, 0, h);
       g.addColorStop(0, "#fff3dc"); g.addColorStop(0.5, "#fde6c8"); g.addColorStop(1, "#f6d3ab");
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = "#e3b583"; ctx.fillRect(0, ground(), w, h - ground());
-      ctx.fillStyle = "rgba(255,255,255,0.4)"; ctx.fillRect(0, ground(), w, 2);
-      for (let k = 0; k < levels; k++) {
-        const s = span(k, w), y = levelY(k);
+      for (let n = Math.floor(scroll / GAP) - 1; py(n) < h + GAP; n++) {
+        const s = span(n, w), y = py(n);
         const pg = ctx.createLinearGradient(0, y, 0, y + THICK + 8);
         pg.addColorStop(0, "#8b95c0"); pg.addColorStop(1, "#4b5589");
         ctx.shadowColor = "rgba(90,50,10,0.25)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 4;
@@ -129,34 +126,26 @@ export default function WobblyScene() {
     };
 
     const step = (dt: number) => {
-      for (let i = 0; i < ws.length; i++) {
-        const o = ws[i];
+      scroll += RISE * dt;
+      for (const o of ws) {
         o.t += dt;
-        if (o.mode === "wait") { o.wait -= dt; if (o.wait <= 0) Object.assign(o, spawn(i)); continue; }
         if (o.mode === "walk") {
+          o.y = py(o.n); // ride the platform up
           o.x += o.dir * 62 * dt;
-          const s = span(o.level, w);
-          // walked off the open end -> fall
-          if (o.dir === 1 && o.level % 2 === 0 && o.x > s.b) { o.mode = "fall"; o.vx = 40; o.vy = 0; }
-          else if (o.dir === -1 && o.level % 2 === 1 && o.x < s.a) { o.mode = "fall"; o.vx = -40; o.vy = 0; }
-          // reached the closed side (wall edge off-screen) -> turn around
-          else if (o.dir === -1 && o.level % 2 === 0 && o.x < 24) o.dir = 1;
-          else if (o.dir === 1 && o.level % 2 === 1 && o.x > w - 24) o.dir = -1;
+          const s = span(o.n, w);
+          if (o.dir === 1 && o.n % 2 === 0 && o.x > s.b) { o.mode = "fall"; o.vx = 40; o.vy = 0; }
+          else if (o.dir === -1 && o.n % 2 === 1 && o.x < s.a) { o.mode = "fall"; o.vx = -40; o.vy = 0; }
+          else if (o.dir === -1 && o.n % 2 === 0 && o.x < 24) o.dir = 1;
+          else if (o.dir === 1 && o.n % 2 === 1 && o.x > w - 24) o.dir = -1;
         } else {
           o.vy += 1500 * dt;
           o.y += o.vy * dt;
           o.x += o.vx * dt;
-          if (o.level > 0) {
-            const ly = levelY(o.level - 1);
-            if (o.y >= ly && o.vy > 0) {
-              o.y = ly; o.level -= 1; o.mode = "walk"; o.vx = 0; o.vy = 0;
-              o.dir = o.level % 2 === 0 ? -1 : 1; // walk to the other side
-              o.t = 0;
-            }
-          } else if (o.y >= ground() + 30) {
-            o.mode = "wait"; o.wait = 0.5 + Math.random() * 2.5;
-          }
+          const ly = py(o.n + 1);
+          if (o.y >= ly) { o.n += 1; o.y = ly; o.mode = "walk"; o.vx = o.vy = 0; o.dir = o.n % 2 === 0 ? 1 : -1; o.t = 0; }
         }
+        // rode off the top of the screen: come back in near the bottom
+        if (o.y < -60) place(o, lowN());
       }
     };
 
@@ -166,7 +155,7 @@ export default function WobblyScene() {
       step(dt);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawBg();
-      const order = ws.filter((o) => o.mode !== "wait").sort((a, b) => a.y - b.y);
+      const order = ws.slice().sort((a, b) => a.y - b.y);
       for (const o of order) drawWobbly(o);
     };
 
