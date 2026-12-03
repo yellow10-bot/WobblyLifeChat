@@ -7,9 +7,7 @@ type W = {
 };
 
 const COLORS = ["yellow", "red", "green", "blue", "purple", "pink", "orange", "teal"];
-const PARTS = ["torso", "armA", "armB", "legA", "legB", "head_0_0", "head_75_-3", "head_-75_-3"];
-const PPU = 16; // sprite pixels per game unit (sprites are pre-scaled to this)
-type Meta = Record<string, { x: number; top: number; w: number; h: number }>;
+const VIEWS = ["r", "l", "f"]; // facing right, facing left, front (the game's own assembled renders)
 const GAP = 120;
 const THICK = 12;
 const RISE = 28; // px/s the platforms climb
@@ -57,65 +55,32 @@ export default function WobblyScene() {
     };
 
     const imgs: Record<string, HTMLImageElement> = {};
-    let meta: Meta | null = null;
-    let ready = false;
-    (async () => {
-      meta = await fetch("/wobbly/parts.json").then((r) => r.json());
-      await Promise.all(COLORS.flatMap((c) => PARTS.map((k) => new Promise<void>((res) => {
-        const im = new Image();
-        im.onload = () => res(); im.onerror = () => res();
-        im.src = `/wobbly/${c}/${k}.png`; imgs[c + "/" + k] = im;
-      }))));
-      ready = true;
-    })();
+    COLORS.forEach((c) => VIEWS.forEach((v) => { const im = new Image(); im.src = `/wobbly/${c}/${v}.png`; imgs[c + "/" + v] = im; }));
 
     const drawWobbly = (o: W) => {
-      if (!ready || !meta) return;
-      const m = meta;
-      const part = (k: string, rot = 0, pivot: "top" | "none" = "none") => {
-        const im = imgs[o.color + "/" + k]; const d = m[k];
-        if (!im || !im.complete || !im.naturalWidth) return;
-        const x = d.x * PPU, y = -d.top * PPU, w = d.w * PPU, h = d.h * PPU;
-        ctx.save();
-        if (pivot === "top") { ctx.translate(x + w / 2, y); ctx.rotate(rot); ctx.drawImage(im, -w / 2, 0, w, h); }
-        else ctx.drawImage(im, x, y, w, h);
-        ctx.restore();
-      };
       const falling = o.mode === "fall";
-      const ph = o.t * 8; // walk cycle phase
-      const step = Math.sin(ph);
-      const bob = falling ? 0 : Math.abs(Math.cos(ph)) * 0.3 * PPU;
-      const px = (o.scale * 9) / PPU;
+      const im = imgs[o.color + "/" + (falling ? "f" : o.dir === 1 ? "r" : "l")];
+      if (!im || !im.naturalWidth) return;
+      const H = 92 * o.scale;
+      const Wd = (im.naturalWidth / im.naturalHeight) * H;
+      const ph = o.t * 8;
       ctx.save();
       ctx.translate(o.x, o.y);
       if (!falling) {
         ctx.fillStyle = "rgba(90,50,10,0.22)";
-        ctx.beginPath(); ctx.ellipse(0, 1, 18 * o.scale, 5, 0, 0, 7); ctx.fill();
-      }
-      ctx.scale(px, px);
-      if (falling) {
-        const fl = Math.sin(o.t * 22) * 0.15;
-        part("legA", 0.25 + fl, "top");
-        part("legB", -0.25 - fl, "top");
-        part("torso");
-        part("armA", 2.3 + fl, "top");
-        part("armB", -2.3 - fl, "top");
-        part("head_0_0");
+        ctx.beginPath(); ctx.ellipse(0, 1, Wd * 0.4, 5, 0, 0, 7); ctx.fill();
+        // waddle: rock over the feet, hop with each step, squash on landing
+        const hop = Math.abs(Math.cos(ph));
+        ctx.rotate(Math.cos(ph) * 0.09);
+        ctx.translate(0, -hop * 5);
+        ctx.scale(1 + (1 - hop) * 0.04, 1 - (1 - hop) * 0.05);
       } else {
-        // waddle: rock side to side over the feet; feet shuffle and lift instead of scissoring
-        ctx.rotate(Math.cos(ph) * 0.07);
-        const drawLeg = (k: string, v: number) => {
-          const im = imgs[o.color + "/" + k]; const d = m[k];
-          if (!im || !im.naturalWidth) return;
-          ctx.drawImage(im, d.x * PPU + o.dir * v * 0.35 * PPU, -d.top * PPU - Math.max(0, v) * 0.6 * PPU, d.w * PPU, d.h * PPU);
-        };
-        drawLeg("legA", step); drawLeg("legB", -step);
-        ctx.translate(0, -bob);
-        part("torso");
-        part("armA", 0.35 - step * 0.12, "top");
-        part("armB", -0.35 - step * 0.12, "top");
-        part(o.dir === 1 ? "head_75_-3" : "head_-75_-3");
+        // tumble while dropping
+        ctx.translate(0, -H / 2);
+        ctx.rotate(Math.sin(o.t * 14) * 0.35);
+        ctx.translate(0, H / 2);
       }
+      ctx.drawImage(im, -Wd / 2, -H, Wd, H);
       ctx.restore();
     };
 
