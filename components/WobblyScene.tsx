@@ -82,9 +82,10 @@ export default function WobblyScene() {
         ctx.restore();
       };
       const falling = o.mode === "fall";
-      const sw = falling ? Math.sin(o.t * 24) * 0.25 : Math.sin(o.t * 9);
-      const bob = falling ? 0 : Math.abs(Math.sin(o.t * 9)) * 0.25 * PPU;
-      const px = (o.scale * 9) / PPU; // ~9 screen px per game unit
+      const ph = o.t * 8; // walk cycle phase
+      const step = Math.sin(ph);
+      const bob = falling ? 0 : Math.abs(Math.cos(ph)) * 0.3 * PPU;
+      const px = (o.scale * 9) / PPU;
       ctx.save();
       ctx.translate(o.x, o.y);
       if (!falling) {
@@ -92,13 +93,29 @@ export default function WobblyScene() {
         ctx.beginPath(); ctx.ellipse(0, 1, 18 * o.scale, 5, 0, 0, 7); ctx.fill();
       }
       ctx.scale(px, px);
-      ctx.translate(0, -bob);
-      part("legA", falling ? 0.5 + sw : sw * 0.55, "top");
-      part("legB", falling ? -0.5 - sw : -sw * 0.55, "top");
-      part("torso");
-      part("armA", falling ? 2.5 + sw : 0.3 - sw * 0.5, "top");
-      part("armB", falling ? -2.5 - sw : -0.3 - sw * 0.5, "top");
-      part(falling ? "head_0_0" : o.dir === 1 ? "head_75_-3" : "head_-75_-3");
+      if (falling) {
+        const fl = Math.sin(o.t * 22) * 0.15;
+        part("legA", 0.25 + fl, "top");
+        part("legB", -0.25 - fl, "top");
+        part("torso");
+        part("armA", 2.3 + fl, "top");
+        part("armB", -2.3 - fl, "top");
+        part("head_0_0");
+      } else {
+        // waddle: rock side to side over the feet; feet shuffle and lift instead of scissoring
+        ctx.rotate(Math.cos(ph) * 0.07);
+        const drawLeg = (k: string, v: number) => {
+          const im = imgs[o.color + "/" + k]; const d = m[k];
+          if (!im || !im.naturalWidth) return;
+          ctx.drawImage(im, d.x * PPU + o.dir * v * 0.35 * PPU, -d.top * PPU - Math.max(0, v) * 0.6 * PPU, d.w * PPU, d.h * PPU);
+        };
+        drawLeg("legA", step); drawLeg("legB", -step);
+        ctx.translate(0, -bob);
+        part("torso");
+        part("armA", 0.35 - step * 0.12, "top");
+        part("armB", -0.35 - step * 0.12, "top");
+        part(o.dir === 1 ? "head_75_-3" : "head_-75_-3");
+      }
       ctx.restore();
     };
 
