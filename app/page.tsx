@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { takeNext } from "@/lib/useSession";
+import WobblyScene from "@/components/WobblyScene";
 
 export default function Home() {
   const router = useRouter();
@@ -43,7 +44,8 @@ export default function Home() {
 
   return (
     <div className="center">
-      <form className="card" onSubmit={submit}>
+      <WobblyScene />
+      <form className="card" onSubmit={submit} style={{ position: "relative", zIndex: 1 }}>
         <h1>Chat</h1>
         <div className="tabs">
           <button type="button" className={mode === "login" ? "" : "ghost"} onClick={() => setMode("login")}>
