@@ -6,7 +6,10 @@ type W = {
   n: number; mode: "walk" | "fall"; t: number; color: string; scale: number;
 };
 
-const COLORS = ["#ff7a45", "#4aa8ff", "#7ed957", "#ffcf3d", "#c77dff", "#ff6b9d"];
+const COLORS = ["yellow", "red", "green", "blue", "purple", "pink", "orange", "teal"];
+const PARTS = ["torso", "armA", "armB", "legA", "legB", "head_0_0", "head_75_-3", "head_-75_-3"];
+const PPU = 16; // sprite pixels per game unit (sprites are pre-scaled to this)
+type Meta = Record<string, { x: number; top: number; w: number; h: number }>;
 const GAP = 120;
 const THICK = 12;
 const RISE = 28; // px/s the platforms climb
@@ -40,7 +43,7 @@ export default function WobblyScene() {
       w = window.innerWidth; h = window.innerHeight;
       cv.width = w * dpr; cv.height = h * dpr;
       cv.style.width = w + "px"; cv.style.height = h + "px";
-      const cnt = w < 600 ? 4 : 6;
+      const cnt = w < 600 ? 5 : 8;
       const rows = Math.ceil(h / GAP);
       ws = Array.from({ length: cnt }, (_, i) => {
         const o: W = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, n: 0, mode: "walk", t: Math.random() * 6, color: COLORS[i % COLORS.length], scale: 0.9 + Math.random() * 0.25 };
@@ -53,59 +56,49 @@ export default function WobblyScene() {
       });
     };
 
+    const imgs: Record<string, HTMLImageElement> = {};
+    let meta: Meta | null = null;
+    let ready = false;
+    (async () => {
+      meta = await fetch("/wobbly/parts.json").then((r) => r.json());
+      await Promise.all(COLORS.flatMap((c) => PARTS.map((k) => new Promise<void>((res) => {
+        const im = new Image();
+        im.onload = () => res(); im.onerror = () => res();
+        im.src = `/wobbly/${c}/${k}.png`; imgs[c + "/" + k] = im;
+      }))));
+      ready = true;
+    })();
+
     const drawWobbly = (o: W) => {
-      const u = o.scale;
-      const swing = o.mode === "walk" ? Math.sin(o.t * 9) : Math.sin(o.t * 22) * 1.2;
-      const bob = o.mode === "walk" ? Math.abs(Math.sin(o.t * 9)) * 3 : 0;
-      ctx.save();
-      ctx.translate(o.x, o.y - bob);
-      ctx.scale(u, u);
-      // shadow
-      if (o.mode === "walk") {
-        ctx.fillStyle = "rgba(90,50,10,0.22)";
-        ctx.beginPath(); ctx.ellipse(0, bob + 1, 15, 4, 0, 0, 7); ctx.fill();
-      }
-      // legs
-      ctx.fillStyle = "#5a3a1a";
-      for (const s of [-1, 1]) {
-        const lx = s * 6 + swing * s * 5;
-        const ly = o.mode === "fall" ? -6 - Math.abs(swing) * 3 : -2 - Math.max(0, -swing * s) * 5;
-        ctx.beginPath(); ctx.ellipse(lx, ly, 5, 3.4, 0, 0, 7); ctx.fill();
-      }
-      // arms
-      const armA = o.mode === "fall" ? -1.2 : 0.35 + swing * 0.5;
-      for (const s of [-1, 1]) {
+      if (!ready || !meta) return;
+      const m = meta;
+      const part = (k: string, rot = 0, pivot: "top" | "none" = "none") => {
+        const im = imgs[o.color + "/" + k]; const d = m[k];
+        if (!im || !im.complete || !im.naturalWidth) return;
+        const x = d.x * PPU, y = -d.top * PPU, w = d.w * PPU, h = d.h * PPU;
         ctx.save();
-        ctx.translate(s * 15, -22);
-        ctx.rotate(s * (o.mode === "fall" ? -armA : armA * (s === o.dir ? 1 : -1)));
-        ctx.fillStyle = o.color;
-        ctx.beginPath(); ctx.ellipse(0, 5, 3.6, 8, 0, 0, 7); ctx.fill();
+        if (pivot === "top") { ctx.translate(x + w / 2, y); ctx.rotate(rot); ctx.drawImage(im, -w / 2, 0, w, h); }
+        else ctx.drawImage(im, x, y, w, h);
         ctx.restore();
+      };
+      const falling = o.mode === "fall";
+      const sw = falling ? Math.sin(o.t * 24) * 0.25 : Math.sin(o.t * 9);
+      const bob = falling ? 0 : Math.abs(Math.sin(o.t * 9)) * 0.25 * PPU;
+      const px = (o.scale * 9) / PPU; // ~9 screen px per game unit
+      ctx.save();
+      ctx.translate(o.x, o.y);
+      if (!falling) {
+        ctx.fillStyle = "rgba(90,50,10,0.22)";
+        ctx.beginPath(); ctx.ellipse(0, 1, 18 * o.scale, 5, 0, 0, 7); ctx.fill();
       }
-      // body (3D-ish: radial highlight + rim shade)
-      const g = ctx.createRadialGradient(-6 * o.dir, -34, 3, 0, -22, 26);
-      g.addColorStop(0, "#ffffffcc");
-      g.addColorStop(0.25, o.color);
-      g.addColorStop(1, "#00000055");
-      ctx.fillStyle = o.color;
-      ctx.beginPath(); ctx.ellipse(0, -21, 15, 19, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.ellipse(0, -21, 15, 19, 0, 0, 7); ctx.fill();
-      // face looks the way it walks (shifted for a turned-head feel)
-      const fx = o.dir * 5;
-      for (const s of [-1, 1]) {
-        const ex = fx + s * 5.5 - (s === -o.dir ? 0 : 0);
-        ctx.fillStyle = "#fff";
-        ctx.beginPath(); ctx.ellipse(ex, -26, 4.2, 5, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = "#222";
-        const look = o.mode === "fall" ? 0 : o.dir * 1.4;
-        ctx.beginPath(); ctx.arc(ex + look, -25 + (o.mode === "fall" ? 1.5 : 0), 2.2, 0, 7); ctx.fill();
-      }
-      ctx.strokeStyle = "#3a2210"; ctx.lineWidth = 1.6; ctx.lineCap = "round";
-      ctx.beginPath();
-      if (o.mode === "fall") ctx.ellipse(fx, -15, 2.6, 3.2, 0, 0, 7);
-      else { ctx.moveTo(fx - 3, -16); ctx.quadraticCurveTo(fx, -13, fx + 3, -16); }
-      ctx.stroke();
+      ctx.scale(px, px);
+      ctx.translate(0, -bob);
+      part("legA", falling ? 0.5 + sw : sw * 0.55, "top");
+      part("legB", falling ? -0.5 - sw : -sw * 0.55, "top");
+      part("torso");
+      part("armA", falling ? 2.5 + sw : 0.3 - sw * 0.5, "top");
+      part("armB", falling ? -2.5 - sw : -0.3 - sw * 0.5, "top");
+      part(falling ? "head_0_0" : o.dir === 1 ? "head_75_-3" : "head_-75_-3");
       ctx.restore();
     };
 
