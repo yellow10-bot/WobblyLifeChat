@@ -8,7 +8,15 @@ type W = {
 };
 
 const COLORS = ["yellow", "red", "green", "blue", "purple", "pink", "orange", "teal"];
-const VIEWS = ["r", "l", "f"]; // facing right, facing left, front (the game's own assembled renders)
+// Body parts and rig numbers come straight from the Wobbly Pick game (units; 1 unit = S sprite pixels)
+const S = 20;
+const RA = Math.PI / 180;
+const BODY = ["torso", "armA", "armB", "legA", "legB"];
+const HEADS = ["head_67_-3", "head_75_-3", "head_83_-3", "head_-67_-3", "head_-75_-3", "head_-83_-3", "head_0_0", "head_0_10"];
+const LEGPIV = [[-1.17, 2.9], [1.04, 2.9]];
+const SHOULDER = [-1.369, 1.266];
+const ARMREST = [-26.96, 21.53]; // rest tilt in degrees (armA, armB)
+type Meta = Record<string, { x: number; top: number; w: number; h: number }>;
 const GAP = 120;
 const THICK = 12;
 const RISE = 60;   // px/s the platforms climb
@@ -45,7 +53,11 @@ export default function WobblyScene() {
     const lowN = () => Math.floor((scroll + h * 0.65) / GAP);
 
     const imgs: Record<string, HTMLImageElement> = {};
-    COLORS.forEach((c) => VIEWS.forEach((v) => { const im = new Image(); im.src = `/wobbly/${c}/${v}.png`; imgs[c + "/" + v] = im; }));
+    let meta: Meta | null = null;
+    const ld = (key: string, src: string) => { const im = new Image(); im.src = src; imgs[key] = im; };
+    ld("torsoSh", "/wobbly/torsoSh.png");
+    COLORS.forEach((c) => [...BODY, ...HEADS].forEach((k) => ld(c + "/" + k, `/wobbly/${c}/${k}.png`)));
+    fetch("/wobbly/parts.json").then((r) => r.json()).then((m) => { meta = m; });
 
     const resize = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -73,27 +85,84 @@ export default function WobblyScene() {
     };
 
     const drawWobbly = (o: W) => {
+      const m = meta;
+      if (!m) return;
       const falling = o.mode === "fall";
-      const im = imgs[o.color + "/" + (falling ? "f" : o.dir === 1 ? "r" : "l")];
-      if (!im || !im.naturalWidth) return;
-      const H = 92 * o.scale;
-      const Wd = (im.naturalWidth / im.naturalHeight) * H;
-      const ph = o.t * 14;
+      const t = o.t;
+      const u = 9 * o.scale; // screen px per game unit
+      const ph = t * 13;
+      let by: number, leg0: number, leg1: number, arm0: number, arm1: number, lean: number, roll: number, bob = 0, sy = 1;
+      let head: string;
+      if (!falling) {
+        const sw = Math.sin(ph);
+        by = o.dir * 41; // body turned toward where it's walking, like the game's yaw*0.55
+        leg0 = 24 * sw; leg1 = -24 * sw;
+        arm0 = ARMREST[0] + sw * 22; arm1 = ARMREST[1] + sw * -22;
+        lean = o.dir * 0.05 + 0.04 * Math.cos(ph);
+        roll = 0.05 * Math.sin(ph + 1);
+        bob = Math.abs(Math.sin(ph)) * 0.4;
+        sy = 1 + 0.035 * Math.cos(ph * 2);
+        const yaw = Math.abs(75 + 8 * Math.sin(ph * 0.5));
+        head = `head_${o.dir * (yaw < 71 ? 67 : yaw > 79 ? 83 : 75)}_-3`;
+      } else {
+        by = 0;
+        leg0 = -16 + 9 * Math.sin(t * 22); leg1 = 16 - 9 * Math.sin(t * 22 + 1);
+        arm0 = -(100 + 14 * Math.sin(t * 16)); arm1 = 100 + 14 * Math.sin(t * 16 + 1.5); // arms flung out
+        lean = 0.12 * Math.sin(t * 9); roll = 0.1 * Math.sin(t * 7);
+        sy = 1.1;
+        head = "head_0_10";
+      }
+      const n = Math.cos(by * RA);
+      const front = Math.abs(by) > 22 ? (by > 0 ? 0 : 1) : -1; // the near arm is drawn over the body
+      const part = (c: string, k: string) => {
+        const im = k === "torsoSh" ? imgs.torsoSh : imgs[c + "/" + k];
+        const d = m[k];
+        if (!im || !im.naturalWidth || !d) return;
+        ctx.drawImage(im, d.x * S, -d.top * S, d.w * S, d.h * S);
+      };
+      const arm = (i: number, ang: number) => {
+        const k = i ? "armB" : "armA";
+        const im = imgs[o.color + "/" + k], d = m[k];
+        if (!im || !im.naturalWidth || !d) return;
+        ctx.save();
+        ctx.translate(SHOULDER[i] * n * S, -4.7 * S);
+        ctx.rotate(-ang * RA);
+        ctx.drawImage(im, (d.x - SHOULDER[i]) * S, (4.7 - d.top) * S, d.w * S, d.h * S);
+        ctx.restore();
+      };
+
       ctx.save();
       ctx.translate(o.x, o.y);
       if (!falling) {
         ctx.fillStyle = "rgba(90,50,10,0.22)";
-        ctx.beginPath(); ctx.ellipse(0, 1, Wd * 0.4, 5, 0, 0, 7); ctx.fill();
-        const hop = Math.abs(Math.cos(ph));
-        ctx.rotate(Math.cos(ph) * 0.09);
-        ctx.translate(0, -hop * 5);
-        ctx.scale(1 + (1 - hop) * 0.04, 1 - (1 - hop) * 0.05);
-      } else {
-        ctx.translate(0, -H / 2);
-        ctx.rotate(Math.sin(o.t * 14) * 0.35);
-        ctx.translate(0, H / 2);
+        ctx.beginPath(); ctx.ellipse(0, 1, 3.2 * u, 5, 0, 0, 7); ctx.fill();
       }
-      ctx.drawImage(im, -Wd / 2, -H, Wd, H);
+      ctx.scale(u / S, u / S);
+      ctx.scale(1 / Math.sqrt(sy), sy);
+      ctx.translate(0, -bob * S);
+      // legs
+      [leg0, leg1].forEach((ang, i) => {
+        const B = LEGPIV[i][0] * S, hh = -LEGPIV[i][1] * S;
+        ctx.save();
+        ctx.translate(B * (n - 1), 0);
+        ctx.translate(B, hh); ctx.rotate(ang * RA); ctx.translate(-B, -hh);
+        part(o.color, i ? "legB" : "legA");
+        ctx.restore();
+      });
+      // torso group (leans from the hips)
+      ctx.save();
+      ctx.translate(0, -2.3 * S); ctx.rotate(lean); ctx.translate(0, 2.3 * S);
+      if (front !== 0) arm(0, arm0);
+      if (front !== 1) arm(1, arm1);
+      part(o.color, "torsoSh");
+      part(o.color, "torso");
+      ctx.save();
+      ctx.translate(0, -5.9 * S); ctx.rotate(roll); ctx.translate(0, 5.9 * S);
+      part(o.color, head);
+      ctx.restore();
+      if (front === 0) arm(0, arm0);
+      if (front === 1) arm(1, arm1);
+      ctx.restore();
       ctx.restore();
     };
 
