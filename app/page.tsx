@@ -46,7 +46,7 @@ export default function Home() {
     <div className="center">
       <WobblyScene />
       <form className="card" onSubmit={submit} style={{ position: "relative", zIndex: 1 }}>
-        <h1>Chat</h1>
+        <h1>EloWobblio&apos;s Chat Room</h1>
         <div className="tabs">
           <button type="button" className={mode === "login" ? "" : "ghost"} onClick={() => setMode("login")}>
             Log in

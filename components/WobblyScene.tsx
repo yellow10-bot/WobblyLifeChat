@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 type Reg = { x0: number; x1: number; l: boolean; r: boolean }; // l/r: touches the left/right screen edge
 type W = {
   x: number; y: number; vx: number; vy: number; dir: 1 | -1;
-  n: number; reg: number; mode: "walk" | "stop" | "back" | "fall"; t: number; st: number; color: string; scale: number;
+  n: number; reg: number; mode: "walk" | "stop" | "back" | "fall"; t: number; st: number; sp: number; prep: number; color: string; scale: number;
 };
 
 const COLORS = ["yellow", "red", "green", "blue", "purple", "pink", "orange", "teal"];
@@ -22,7 +22,8 @@ const THICK = 12;
 const RISE = 30;   // px/s the platforms climb (slow enough that they always get down in time)
 const WALK = 200;  // px/s walking speed
 const MIN = 64;    // minimum gap between two Wobblys on the same platform
-const PREP = 0.45, LEAN = 0.5; // seconds: stand still, then lean back, then lunge off
+const LEAN = 0.5;  // seconds spent leaning back before the lunge
+const LAUNCH_GAP = 0.6; // minimum seconds between any two jumps
 const CARD = 460;  // width reserved for the login card in the middle
 
 // Platform n: even n spans the left 78% of its section (open on the right), odd n the right 78% (open on the left).
@@ -41,6 +42,7 @@ export default function WobblyScene() {
     const ctx = cv.getContext("2d")!;
     let w = 0, h = 0, dpr = 1, raf = 0, last = performance.now(), scroll = 0;
     let regs: Reg[] = [];
+    let clock = 0, lastLaunch = -9;
     const py = (n: number) => n * GAP - scroll;
     let ws: W[] = [];
 
@@ -80,7 +82,7 @@ export default function WobblyScene() {
       ws = [];
       regs.forEach((g, ri) => {
         for (let i = 0; i < perSide; i++) {
-          const o: W = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, n: 0, reg: ri, mode: "walk", t: Math.random() * 6, st: 0, color: COLORS[(ri * perSide + i) % COLORS.length], scale: 0.95 + Math.random() * 0.2 };
+          const o: W = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, n: 0, reg: ri, mode: "walk", t: Math.random() * 6, st: 0, sp: 0.85 + Math.random() * 0.3, prep: 0.3 + Math.random() * 0.7, color: COLORS[(ri * perSide + i) % COLORS.length], scale: 0.95 + Math.random() * 0.2 };
           ws.push(o);
           // spread them over different platforms so nobody starts on top of anyone
           place(o, Math.floor(scroll / GAP) + 1 + ((i * 2 + ri) % Math.max(2, rows)));
@@ -210,6 +212,7 @@ export default function WobblyScene() {
 
     const step = (dt: number) => {
       scroll += RISE * dt;
+      clock += dt;
       for (const o of ws) {
         const g = regs[o.reg];
         o.t += dt;
@@ -226,18 +229,18 @@ export default function WobblyScene() {
           if (o.mode === "walk") {
             // queue behind anyone ahead on the same platform
             const ahead = ws.some((q) => q !== o && q.reg === o.reg && q.n === o.n && q.mode !== "fall" && (q.x - o.x) * o.dir > 0 && Math.abs(q.x - o.x) < MIN + 6);
-            if (!ahead) o.x += o.dir * WALK * dt;
+            if (!ahead) o.x += o.dir * WALK * o.sp * dt;
             if ((edge - o.x) * o.dir <= 0) { o.x = edge; o.mode = "stop"; o.st = 0; }
           } else if (o.mode === "stop") {
             o.st += dt;
-            if (o.st >= PREP) { o.mode = "back"; o.st = 0; }
+            if (o.st >= o.prep && !ws.some((q) => q !== o && q.reg === o.reg && q.mode === "back")) { o.mode = "back"; o.st = 0; o.prep = 0.3 + Math.random() * 0.7; }
           } else if (o.mode === "back") {
             o.st += dt;
-            if (o.st >= LEAN) {
+            if (o.st >= LEAN && clock - lastLaunch >= LAUNCH_GAP) {
               const xl = o.x + o.dir * 90;
               const clear = !busy(o, o.n + 1, xl, MIN + 14) &&
                 !ws.some((q) => q !== o && q.reg === o.reg && q.mode === "fall" && q.n === o.n && Math.abs(q.x - o.x) < MIN + 40);
-              if (clear) { o.mode = "fall"; o.vx = o.dir * 150; o.vy = -330; }
+              if (clear) { lastLaunch = clock; o.mode = "fall"; o.vx = o.dir * 150; o.vy = -330; }
             }
           }
         }
