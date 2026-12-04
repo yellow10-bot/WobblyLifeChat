@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 type Reg = { x0: number; x1: number; l: boolean; r: boolean }; // l/r: touches the left/right screen edge
 type W = {
   x: number; y: number; vx: number; vy: number; dir: 1 | -1;
-  n: number; reg: number; mode: "walk" | "fall"; t: number; color: string; scale: number;
+  n: number; reg: number; mode: "walk" | "stop" | "back" | "fall"; t: number; st: number; color: string; scale: number;
 };
 
 const COLORS = ["yellow", "red", "green", "blue", "purple", "pink", "orange", "teal"];
@@ -17,10 +17,12 @@ const LEGPIV = [[-1.17, 2.9], [1.04, 2.9]];
 const SHOULDER = [-1.369, 1.266];
 const ARMREST = [-26.96, 21.53]; // rest tilt in degrees (armA, armB)
 type Meta = Record<string, { x: number; top: number; w: number; h: number }>;
-const GAP = 120;
+const GAP = 135;
 const THICK = 12;
-const RISE = 60;   // px/s the platforms climb
-const WALK = 135;  // px/s walking speed
+const RISE = 30;   // px/s the platforms climb (slow enough that they always get down in time)
+const WALK = 200;  // px/s walking speed
+const MIN = 64;    // minimum gap between two Wobblys on the same platform
+const PREP = 0.45, LEAN = 0.5; // seconds: stand still, then lean back, then lunge off
 const CARD = 460;  // width reserved for the login card in the middle
 
 // Platform n: even n spans the left 78% of its section (open on the right), odd n the right 78% (open on the left).
@@ -42,12 +44,17 @@ export default function WobblyScene() {
     const py = (n: number) => n * GAP - scroll;
     let ws: W[] = [];
 
+    const busy = (o: W, n: number, x: number, hw = MIN) =>
+      ws.some((q) => q !== o && q.reg === o.reg && q.n === n && Math.abs(q.x - x) < hw);
     const place = (o: W, n: number) => {
       const s = span(n, regs[o.reg]);
-      o.n = n; o.mode = "walk"; o.vx = o.vy = 0;
+      o.n = n; o.mode = "walk"; o.vx = o.vy = 0; o.st = 0;
       o.dir = n % 2 === 0 ? 1 : -1;
-      const room = Math.max(40, (s.b - s.a) * 0.3);
-      o.x = o.dir === 1 ? s.a + 30 + Math.random() * room : s.b - 30 - Math.random() * room;
+      const room = Math.max(40, (s.b - s.a) * 0.5);
+      for (let i = 0; i < 30; i++) {
+        o.x = o.dir === 1 ? s.a + 30 + Math.random() * room : s.b - 30 - Math.random() * room;
+        if (!busy(o, n, o.x)) break;
+      }
       o.y = py(n);
     };
     const lowN = () => Math.floor((scroll + h * 0.65) / GAP);
@@ -68,18 +75,15 @@ export default function WobblyScene() {
         const side = (w - CARD) / 2;
         regs = [{ x0: 0, x1: side, l: true, r: false }, { x0: w - side, x1: w, l: false, r: true }];
       } else regs = [{ x0: 0, x1: w, l: true, r: true }]; // narrow screens: one scene behind the card
-      const perSide = w < 600 ? 3 : 4;
+      const perSide = w < 600 ? 2 : 3;
       const rows = Math.ceil(h / GAP);
       ws = [];
       regs.forEach((g, ri) => {
         for (let i = 0; i < perSide; i++) {
-          const o: W = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, n: 0, reg: ri, mode: "walk", t: Math.random() * 6, color: COLORS[(ri * perSide + i) % COLORS.length], scale: 0.95 + Math.random() * 0.2 };
-          const n = Math.floor(scroll / GAP) + 1 + Math.floor(Math.random() * rows);
-          place(o, n);
-          o.dir = Math.random() < 0.5 ? 1 : -1;
-          const s = span(n, g);
-          o.x = s.a + 40 + Math.random() * Math.max(10, s.b - s.a - 80);
+          const o: W = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, n: 0, reg: ri, mode: "walk", t: Math.random() * 6, st: 0, color: COLORS[(ri * perSide + i) % COLORS.length], scale: 0.95 + Math.random() * 0.2 };
           ws.push(o);
+          // spread them over different platforms so nobody starts on top of anyone
+          place(o, Math.floor(scroll / GAP) + 1 + ((i * 2 + ri) % Math.max(2, rows)));
         }
       });
     };
@@ -93,7 +97,20 @@ export default function WobblyScene() {
       const ph = t * 13;
       let by: number, leg0: number, leg1: number, arm0: number, arm1: number, lean: number, roll: number, bob = 0, sy = 1;
       let head: string;
-      if (!falling) {
+      if (o.mode === "stop" || o.mode === "back") {
+        // stand still, then crouch and lean back before the lunge
+        const k = o.mode === "back" ? Math.min(1, o.st / (LEAN * 0.9)) : 0;
+        const ease = k * k * (3 - 2 * k);
+        by = o.dir * 41;
+        leg0 = 8 * ease; leg1 = -8 * ease;
+        const sway = Math.sin(t * 3) * (1 - ease);
+        arm0 = ARMREST[0] - o.dir * 52 * ease + sway * 3; arm1 = ARMREST[1] - o.dir * 52 * ease - sway * 3;
+        lean = -o.dir * 0.34 * ease + 0.012 * Math.sin(t * 2.6);
+        roll = -o.dir * 0.08 * ease;
+        bob = -0.35 * ease;
+        sy = 1 - 0.06 * ease;
+        head = `head_${o.dir * 75}_-3`;
+      } else if (o.mode === "walk") {
         const sw = Math.sin(ph);
         by = o.dir * 41; // body turned toward where it's walking, like the game's yaw*0.55
         leg0 = 24 * sw; leg1 = -24 * sw;
@@ -104,11 +121,18 @@ export default function WobblyScene() {
         sy = 1 + 0.035 * Math.cos(ph * 2);
         const yaw = Math.abs(75 + 8 * Math.sin(ph * 0.5));
         head = `head_${o.dir * (yaw < 71 ? 67 : yaw > 79 ? 83 : 75)}_-3`;
+      } else if (o.vy < 0) {
+        // launched: tilted forward, arms thrown ahead, legs tucked
+        by = o.dir * 41;
+        leg0 = o.dir * -26; leg1 = o.dir * 20;
+        arm0 = ARMREST[0] + o.dir * 70; arm1 = ARMREST[1] + o.dir * 70;
+        lean = o.dir * 0.3; roll = o.dir * 0.08; sy = 1.1;
+        head = `head_${o.dir * 83}_-3`;
       } else {
         by = 0;
         leg0 = -16 + 9 * Math.sin(t * 22); leg1 = 16 - 9 * Math.sin(t * 22 + 1);
         arm0 = -(100 + 14 * Math.sin(t * 16)); arm1 = 100 + 14 * Math.sin(t * 16 + 1.5); // arms flung out
-        lean = 0.12 * Math.sin(t * 9); roll = 0.1 * Math.sin(t * 7);
+        lean = o.dir * 0.12 + 0.06 * Math.sin(t * 9); roll = 0.1 * Math.sin(t * 7);
         sy = 1.1;
         head = "head_0_10";
       }
@@ -189,22 +213,35 @@ export default function WobblyScene() {
       for (const o of ws) {
         const g = regs[o.reg];
         o.t += dt;
-        if (o.mode === "walk") {
-          o.y = py(o.n); // ride the platform up
-          o.x += o.dir * WALK * dt;
-          const s = span(o.n, g);
-          if (o.dir === 1 && o.n % 2 === 0 && o.x > s.b) { o.mode = "fall"; o.vx = 70; o.vy = 0; }
-          else if (o.dir === -1 && o.n % 2 === 1 && o.x < s.a) { o.mode = "fall"; o.vx = -70; o.vy = 0; }
-          else if (o.dir === -1 && o.n % 2 === 0 && o.x < g.x0 + 28) o.dir = 1;
-          else if (o.dir === 1 && o.n % 2 === 1 && o.x > g.x1 - 28) o.dir = -1;
-        } else {
+        if (o.mode === "fall") {
           o.vy += 1800 * dt;
           o.y += o.vy * dt;
-          o.x += o.vx * dt;
+          o.x = Math.min(g.x1 - 16, Math.max(g.x0 + 16, o.x + o.vx * dt));
           const ly = py(o.n + 1);
-          if (o.y >= ly) { o.n += 1; o.y = ly; o.mode = "walk"; o.vx = o.vy = 0; o.dir = o.n % 2 === 0 ? 1 : -1; o.t = 0; }
+          if (o.vy > 0 && o.y >= ly) { o.n += 1; o.y = ly; o.mode = "walk"; o.vx = o.vy = 0; o.dir = o.n % 2 === 0 ? 1 : -1; o.t = 0; }
+        } else {
+          o.y = py(o.n); // ride the platform up
+          const s = span(o.n, g);
+          const edge = o.n % 2 === 0 ? s.b - 12 : s.a + 12;
+          if (o.mode === "walk") {
+            // queue behind anyone ahead on the same platform
+            const ahead = ws.some((q) => q !== o && q.reg === o.reg && q.n === o.n && q.mode !== "fall" && (q.x - o.x) * o.dir > 0 && Math.abs(q.x - o.x) < MIN + 6);
+            if (!ahead) o.x += o.dir * WALK * dt;
+            if ((edge - o.x) * o.dir <= 0) { o.x = edge; o.mode = "stop"; o.st = 0; }
+          } else if (o.mode === "stop") {
+            o.st += dt;
+            if (o.st >= PREP) { o.mode = "back"; o.st = 0; }
+          } else if (o.mode === "back") {
+            o.st += dt;
+            if (o.st >= LEAN) {
+              const xl = o.x + o.dir * 90;
+              const clear = !busy(o, o.n + 1, xl, MIN + 14) &&
+                !ws.some((q) => q !== o && q.reg === o.reg && q.mode === "fall" && q.n === o.n && Math.abs(q.x - o.x) < MIN + 40);
+              if (clear) { o.mode = "fall"; o.vx = o.dir * 150; o.vy = -330; }
+            }
+          }
         }
-        if (o.y < -60) place(o, lowN()); // rode off the top: come back in near the bottom
+        if (o.y < -60) place(o, lowN()); // safety net: rode off the top
       }
     };
 
