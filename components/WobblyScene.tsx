@@ -22,7 +22,7 @@ const THICK = 12;
 const RISE = 30;   // px/s the platforms climb (slow enough that they always get down in time)
 const WALK = 200;  // px/s walking speed
 const MIN = 64;    // minimum gap between two Wobblys on the same platform
-const LEAN = 0.5;  // seconds spent leaning back before the lunge
+const LEAN = 0.26; // seconds spent leaning back before the lunge
 const LAUNCH_GAP = 0.6; // minimum seconds between any two jumps
 const CARD = 460;  // width reserved for the login card in the middle
 
@@ -82,7 +82,7 @@ export default function WobblyScene() {
       ws = [];
       regs.forEach((g, ri) => {
         for (let i = 0; i < perSide; i++) {
-          const o: W = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, n: 0, reg: ri, mode: "walk", t: Math.random() * 6, st: 0, sp: 0.85 + Math.random() * 0.3, prep: 0.3 + Math.random() * 0.7, color: COLORS[(ri * perSide + i) % COLORS.length], scale: 0.95 + Math.random() * 0.2 };
+          const o: W = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, n: 0, reg: ri, mode: "walk", t: Math.random() * 6, st: 0, sp: 0.85 + Math.random() * 0.3, prep: 0.05 + Math.random() * 0.3, color: COLORS[(ri * perSide + i) % COLORS.length], scale: 0.95 + Math.random() * 0.2 };
           ws.push(o);
           // spread them over different platforms so nobody starts on top of anyone
           place(o, Math.floor(scroll / GAP) + 1 + ((i * 2 + ri) % Math.max(2, rows)));
@@ -131,12 +131,12 @@ export default function WobblyScene() {
         lean = o.dir * 0.3; roll = o.dir * 0.08; sy = 1.1;
         head = `head_${o.dir * 83}_-3`;
       } else {
-        by = 0;
-        leg0 = -16 + 9 * Math.sin(t * 22); leg1 = 16 - 9 * Math.sin(t * 22 + 1);
-        arm0 = -(100 + 14 * Math.sin(t * 16)); arm1 = 100 + 14 * Math.sin(t * 16 + 1.5); // arms flung out
-        lean = o.dir * 0.12 + 0.06 * Math.sin(t * 9); roll = 0.1 * Math.sin(t * 7);
-        sy = 1.1;
-        head = "head_0_10";
+        by = o.dir * 41; // keep facing the way it jumped, no turning in mid-air
+        leg0 = o.dir * -14 + 9 * Math.sin(t * 22); leg1 = o.dir * 14 - 9 * Math.sin(t * 22 + 1);
+        arm0 = ARMREST[0] + o.dir * 80 + 12 * Math.sin(t * 16); arm1 = ARMREST[1] + o.dir * 80 + 12 * Math.sin(t * 16 + 1.5);
+        lean = o.dir * 0.2 + 0.05 * Math.sin(t * 9); roll = 0.06 * Math.sin(t * 7);
+        sy = 1.08;
+        head = `head_${o.dir * 83}_-3`;
       }
       const n = Math.cos(by * RA);
       const front = Math.abs(by) > 22 ? (by > 0 ? 0 : 1) : -1; // the near arm is drawn over the body
@@ -233,7 +233,7 @@ export default function WobblyScene() {
             if ((edge - o.x) * o.dir <= 0) { o.x = edge; o.mode = "stop"; o.st = 0; }
           } else if (o.mode === "stop") {
             o.st += dt;
-            if (o.st >= o.prep && !ws.some((q) => q !== o && q.reg === o.reg && q.mode === "back")) { o.mode = "back"; o.st = 0; o.prep = 0.3 + Math.random() * 0.7; }
+            if (o.st >= o.prep && !ws.some((q) => q !== o && q.reg === o.reg && q.mode === "back")) { o.mode = "back"; o.st = 0; o.prep = 0.05 + Math.random() * 0.3; }
           } else if (o.mode === "back") {
             o.st += dt;
             if (o.st >= LEAN && clock - lastLaunch >= LAUNCH_GAP) {
