@@ -47,3 +47,6 @@ button:disabled { opacity:.5; cursor:not-allowed; }
 .chead b { flex:1; }
 .chead a { color:var(--mute); text-decoration:none; }
 .msg .t { color:var(--mute); font-size:11px; margin-left:6px; }
+
+.msg .pic{display:block;max-width:260px;max-height:300px;border-radius:10px;margin:6px 0;cursor:pointer;object-fit:contain}
+.msg .pic.ph{width:180px;height:100px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);color:var(--mute,#999);font-size:12px;cursor:default}

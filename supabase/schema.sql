@@ -199,3 +199,24 @@ alter table profiles add constraint display_name_matches_username
 update profiles set display_name = username where display_name is null;
 alter policy "owner deletes chat" on chats using (owner_id = auth.uid() or is_admin());
 -- (list_chats now returns coalesce(p.display_name, p.username) as owner_username)
+
+-- ---- Pictures in chats (applied as migration "chat_images"; additive, keeps all data) ----
+alter table messages add column if not exists image_path text;
+alter table messages drop constraint if exists messages_body_check;
+alter table messages add constraint messages_body_check
+  check (char_length(body) <= 2000 and (char_length(body) >= 1 or image_path is not null));
+alter table messages add constraint messages_image_path_check
+  check (image_path is null or image_path like chat_id::text || '/%');
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('chat-images', 'chat-images', false, 5242880, array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict (id) do nothing;
+-- Files live at <chat_id>/<uuid>.<ext>; only members (and admins) can read/upload, owners/admins can delete.
+create policy "members read chat images" on storage.objects for select to authenticated
+  using (bucket_id = 'chat-images' and case when (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
+         then public.is_member(((storage.foldername(name))[1])::uuid) else false end);
+create policy "members upload chat images" on storage.objects for insert to authenticated
+  with check (bucket_id = 'chat-images' and case when (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
+         then public.is_member(((storage.foldername(name))[1])::uuid) else false end);
+create policy "owners and admins delete chat images" on storage.objects for delete to authenticated
+  using (bucket_id = 'chat-images' and case when (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
+         then (public.is_owner(((storage.foldername(name))[1])::uuid) or public.is_admin()) else false end);

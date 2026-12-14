@@ -7,7 +7,7 @@ import { useSession } from "@/lib/useSession";
 import Call from "@/components/Call";
 
 type Person = { user_id: string; profiles: { username: string; display_name: string | null; is_admin: boolean } | null };
-type Msg = { id: number; user_id: string; body: string; created_at: string; profiles: { username: string; display_name: string | null; is_admin: boolean } | null };
+type Msg = { id: number; user_id: string; body: string; image_path: string | null; created_at: string; profiles: { username: string; display_name: string | null; is_admin: boolean } | null };
 
 const nm = (p?: { username: string; display_name: string | null } | null) => p?.display_name || p?.username || "?";
 
@@ -32,6 +32,9 @@ export default function ChatPage() {
   const [err, setErr] = useState("");
   const [outsiderName, setOutsiderName] = useState("");
   const [myAdmin, setMyAdmin] = useState(false);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const isOwner = !!me && chat?.owner_id === me;
 
@@ -48,7 +51,7 @@ export default function ChatPage() {
       setChat(c);
       setState("member");
       const [m, p, r] = await Promise.all([
-        supabase.from("messages").select("id,user_id,body,created_at,profiles(username,display_name,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
+        supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles(username,display_name,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
         supabase.from("chat_members").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
         supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
       ]);
@@ -86,6 +89,55 @@ export default function ChatPage() {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [msgs]);
 
+  // Pictures are private: fetch short-lived signed links for any we don't have yet.
+  useEffect(() => {
+    const need = msgs.map((m) => m.image_path).filter((p): p is string => !!p && !urls[p]);
+    if (!need.length) return;
+    supabase.storage.from("chat-images").createSignedUrls(need, 3600).then(({ data }) => {
+      if (!data) return;
+      setUrls((u) => {
+        const n = { ...u };
+        for (const d of data) if (d.path && d.signedUrl) n[d.path] = d.signedUrl;
+        return n;
+      });
+    });
+  }, [msgs, urls]);
+
+  // Shrink big photos before upload (keeps storage small); GIFs are sent as-is.
+  const prep = async (file: File): Promise<{ blob: Blob; ext: string; type: string }> => {
+    if (file.type === "image/gif") return { blob: file, ext: "gif", type: "image/gif" };
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    const blob: Blob | null = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    if (!blob) throw new Error("Couldn't read that picture.");
+    return { blob, ext: "jpg", type: "image/jpeg" };
+  };
+
+  const sendPic = async (file: File | undefined | null) => {
+    if (!file || sending) return;
+    if (!file.type.startsWith("image/")) return setErr("That isn't a picture.");
+    setErr(""); setSending(true);
+    try {
+      const { blob, ext, type } = await prep(file);
+      if (blob.size > 5 * 1024 * 1024) throw new Error("That picture is too big (5 MB max).");
+      const path = `${id}/${crypto.randomUUID()}.${ext}`;
+      const up = await supabase.storage.from("chat-images").upload(path, blob, { contentType: type });
+      if (up.error) throw new Error(up.error.message);
+      const caption = text.trim();
+      const { error } = await supabase.from("messages").insert({ chat_id: id, user_id: me, body: caption, image_path: path });
+      if (error) { await supabase.storage.from("chat-images").remove([path]); throw new Error(error.message); }
+      if (caption) setText("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't send the picture.");
+    } finally {
+      setSending(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
   const requestJoin = async () => {
     setErr("");
     const { data, error } = await supabase.rpc("request_join", { p_chat: id });
@@ -121,6 +173,8 @@ export default function ChatPage() {
   const del = async () => {
     if (!window.confirm(`Delete "${chat?.name}" and all its messages for everyone? This can't be undone.`)) return;
     setErr("");
+    const files = await supabase.storage.from("chat-images").list(id, { limit: 1000 });
+    if (files.data?.length) await supabase.storage.from("chat-images").remove(files.data.map((f) => `${id}/${f.name}`));
     const { data, error } = await supabase.from("chats").delete().eq("id", id).select("id");
     if (error) return setErr(error.message);
     if (!data?.length) return setErr("Couldn't delete this chat.");
@@ -175,6 +229,10 @@ export default function ChatPage() {
           {msgs.map((m) => (
             <div key={m.id} className={`msg ${m.user_id === me ? "me" : ""}`}>
               <b>{nm(m.profiles)}<Badge on={m.profiles?.is_admin} /></b>
+              {m.image_path && (urls[m.image_path] ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="pic" src={urls[m.image_path]} alt="" onClick={() => window.open(urls[m.image_path!], "_blank")} onLoad={() => endRef.current?.scrollIntoView({ block: "end" })} />
+              ) : <div className="pic ph">Loading picture…</div>)}
               {m.body}
               <span className="t">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
             </div>
@@ -183,8 +241,19 @@ export default function ChatPage() {
         </div>
         {err && <div className="banner">{err}</div>}
         <form className="composer" onSubmit={send}>
-          <input placeholder="Message" value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} />
-          <button disabled={!text.trim()}>Send</button>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => sendPic(e.target.files?.[0])} />
+          <button type="button" className="ghost" title="Send a picture" disabled={sending} onClick={() => fileRef.current?.click()}>{sending ? "…" : "📷"}</button>
+          <input
+            placeholder="Message (you can paste a picture too)"
+            value={text}
+            maxLength={2000}
+            onChange={(e) => setText(e.target.value)}
+            onPaste={(e) => {
+              const f = Array.from(e.clipboardData.files).find((x) => x.type.startsWith("image/"));
+              if (f) { e.preventDefault(); sendPic(f); }
+            }}
+          />
+          <button disabled={!text.trim() || sending}>Send</button>
         </form>
       </main>
 
