@@ -123,3 +123,9 @@ body { background:transparent; }
 .modal { max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:contain; }
 .themeactions { position:sticky; bottom:-22px; margin:10px -22px -22px; padding:12px 22px; background:var(--panel); border-top:1px solid var(--line); display:flex; justify-content:space-between; }
 @media (max-height:560px) { .themesec { padding:6px 0; gap:6px; } .sw { width:28px; height:28px; } }
+/* the Christmas daytime sky is bright, so anything that floats straight over the scene gets a soft dark backing */
+html[data-scene="xmas"] .top h1, html[data-scene="xmas"] .hello, html[data-scene="xmas"] .typing { text-shadow:0 1px 3px rgba(8,16,40,.8), 0 0 14px rgba(8,16,40,.5); }
+html[data-scene="xmas"] .chead, html[data-scene="xmas"] .composer { background:rgba(23,27,34,.82); }
+html[data-scene="xmas"] .top button.ghost { background:rgba(23,27,34,.75); }
+html[data-scene="xmas"] .typing, html[data-scene="xmas"] .hello, html[data-scene="xmas"] .hello .mute { color:var(--text); }
+html[data-scene="xmas"] .typing { width:fit-content; margin:0 16px 6px; padding:3px 10px; border-radius:999px; background:rgba(23,27,34,.8); text-shadow:none; }

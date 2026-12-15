@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui";
 import WobblyScene from "@/components/WobblyScene";
-import ChristmasScene from "@/components/ChristmasScene";
+import dynamic from "next/dynamic";
+const ChristmasScene = dynamic(() => import("@/components/ChristmasScene"), { ssr: false });
 
 type Area = "lobby" | "chat";
 type Scene = "none" | "wobbly" | "xmas";
@@ -39,6 +40,10 @@ export default function Themed({ area }: { area: Area }) {
     document.documentElement.style.setProperty("--bg", cfg.bg);
     return () => { document.documentElement.style.removeProperty("--bg"); };
   }, [cfg.bg]);
+  useEffect(() => {
+    document.documentElement.dataset.scene = cfg.scene; // lets the CSS keep text readable over bright scenes
+    return () => { delete document.documentElement.dataset.scene; };
+  }, [cfg.scene]);
   const set = (a: Area, p: Partial<Cfg>) => {
     const n = { ...all, [a]: { ...all[a], ...p } };
     setAll(n); save(n);

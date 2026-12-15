@@ -9,11 +9,13 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
+    "@types/three": "^0.187.0",
     "livekit-client": "^2.5.0",
     "livekit-server-sdk": "^2.9.0",
     "next": "^15.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
