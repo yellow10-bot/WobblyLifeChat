@@ -34,7 +34,7 @@ function span(n: number, g: Reg) {
     : { a: g.x0 + rw * 0.22, b: g.x1 + (g.r ? 10 : 0) };
 }
 
-export default function WobblyScene() {
+export default function WobblyScene({ backdrop = false }: { backdrop?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export default function WobblyScene() {
       w = window.innerWidth; h = window.innerHeight;
       cv.width = w * dpr; cv.height = h * dpr;
       cv.style.width = w + "px"; cv.style.height = h + "px";
-      if (w >= 900) {
+      if (w >= 900 && !backdrop) {
         const side = (w - CARD) / 2;
         regs = [{ x0: 0, x1: side, l: true, r: false }, { x0: w - side, x1: w, l: false, r: true }];
       } else regs = [{ x0: 0, x1: w, l: true, r: true }]; // narrow screens: one scene behind the card
@@ -195,7 +195,7 @@ export default function WobblyScene() {
     const drawBg = () => {
       const g = ctx.createLinearGradient(0, 0, 0, h);
       g.addColorStop(0, "#fff3dc"); g.addColorStop(0.5, "#fde6c8"); g.addColorStop(1, "#f6d3ab");
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      if (backdrop) ctx.clearRect(0, 0, w, h); else { ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); }
       for (const reg of regs) {
         for (let n = Math.floor(scroll / GAP) - 1; py(n) < h + GAP; n++) {
           const s = span(n, reg), y = py(n);
@@ -261,7 +261,7 @@ export default function WobblyScene() {
     window.addEventListener("resize", resize);
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
-  }, []);
+  }, [backdrop]);
 
-  return <canvas ref={ref} style={{ position: "fixed", inset: 0, zIndex: 0 }} aria-hidden />;
+  return <canvas ref={ref} style={backdrop ? { position: "fixed", inset: 0, zIndex: -1, opacity: 0.6, pointerEvents: "none" } : { position: "fixed", inset: 0, zIndex: 0 }} aria-hidden />;
 }

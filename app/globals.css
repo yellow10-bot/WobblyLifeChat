@@ -104,7 +104,6 @@ button.dangerbtn { background:#d93636; }
 .avwrap { position:relative; display:inline-flex; }
 .onl { position:absolute; right:-1px; bottom:-1px; width:10px; height:10px; border-radius:50%; background:#22c55e; border:2px solid #11151c; }
 
-.falling { position:fixed; inset:0; width:100vw; height:100dvh; z-index:-1; pointer-events:none; }
 .themebtn { position:fixed; right:14px; bottom:14px; z-index:40; width:44px; height:44px; border-radius:50%; padding:0; font-size:20px; background:#1b212b; border:1px solid var(--line); box-shadow:0 6px 20px #0006; transition:transform .15s; }
 .themebtn:hover { transform:rotate(-12deg) scale(1.1); }
 .themesec { padding:10px 0; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
