@@ -16,6 +16,8 @@ export async function POST(req: Request) {
   if (password.length < 8) return bad("Password must be at least 8 characters");
   if (!/^[A-Za-z0-9_]{3,20}$/.test(typedName)) return bad("Username: 3-20 letters, numbers or _");
 
+  if (username.includes("admin")) return bad("Usernames can't include \"admin\"");
+
   const sb = admin();
   const { data: taken } = await sb.from("profiles").select("id").eq("username", username).maybeSingle();
   if (taken) return bad("That username is taken", 409);
