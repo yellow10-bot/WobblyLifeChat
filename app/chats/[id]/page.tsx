@@ -59,7 +59,7 @@ export default function ChatPage() {
       setChat(c);
       setState("member");
       const [m, p, r, rx] = await Promise.all([
-        supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles(username,display_name,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
+        supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles!messages_user_id_fkey(username,display_name,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
         supabase.from("chat_members").select("user_id,joined_at,profiles(username,display_name,is_admin,created_at)").eq("chat_id", id),
         supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
         supabase.from("message_reactions").select("message_id,user_id,emoji").eq("chat_id", id),
