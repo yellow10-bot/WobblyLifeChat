@@ -117,3 +117,9 @@ button.dangerbtn { background:#d93636; }
 /* let the falling Wobblys show through */
 .page .panel, .side, .rside { background:rgba(23,27,34,.86); }
 body { background:transparent; }
+.bubble .pic { display:block; max-width:min(100%,320px); width:auto; height:auto; max-height:320px; border-radius:10px; margin:6px 0; cursor:pointer; object-fit:contain; }
+.bubble .pic.ph { width:180px; height:100px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.06); color:var(--mute); font-size:12px; cursor:default; }
+/* modals always fit the screen and scroll inside if they're tall */
+.modal { max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:contain; }
+.themeactions { position:sticky; bottom:-22px; margin:10px -22px -22px; padding:12px 22px; background:var(--panel); border-top:1px solid var(--line); display:flex; justify-content:space-between; }
+@media (max-height:560px) { .themesec { padding:6px 0; gap:6px; } .sw { width:28px; height:28px; } }

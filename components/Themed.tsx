@@ -2,12 +2,15 @@
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui";
 import WobblyScene from "@/components/WobblyScene";
+import ChristmasScene from "@/components/ChristmasScene";
 
 type Area = "lobby" | "chat";
-type Cfg = { bg: string; fall: boolean };
+type Scene = "none" | "wobbly" | "xmas";
+type Cfg = { bg: string; scene: Scene };
 type All = Record<Area, Cfg>;
-const DEFAULT: All = { lobby: { bg: "#0e1116", fall: false }, chat: { bg: "#0e1116", fall: false } };
+const DEFAULT: All = { lobby: { bg: "#0e1116", scene: "none" }, chat: { bg: "#0e1116", scene: "none" } };
 const KEY = "wlc-theme-v1";
+const SCENES: [Scene, string][] = [["none", "Just the colour"], ["wobbly", "Wobbly platforms"], ["xmas", "🎄 Christmas (day & night follow the real time)"]];
 const PRESETS: [string, string][] = [
   ["Midnight", "#0e1116"], ["Ocean", "#0b2a4a"], ["Forest", "#0f2e1f"], ["Grape", "#2b1646"],
   ["Berry", "#3d1236"], ["Sunset", "#3f1d12"], ["Sunny", "#3b3410"], ["Slate", "#2a3140"],
@@ -16,7 +19,10 @@ const PRESETS: [string, string][] = [
 function read(): All {
   try {
     const j = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (j?.lobby && j?.chat) return j;
+    if (j?.lobby && j?.chat) {
+      for (const a of ["lobby", "chat"]) if (!j[a].scene) j[a].scene = j[a].fall ? "wobbly" : "none"; // older saves
+      return j;
+    }
   } catch {}
   return DEFAULT;
 }
@@ -40,7 +46,8 @@ export default function Themed({ area }: { area: Area }) {
   const names: Record<Area, string> = { lobby: "Lobby (your chats)", chat: "Inside a chat" };
   return (
     <>
-      {cfg.fall && <WobblyScene backdrop />}
+      {cfg.scene === "wobbly" && <WobblyScene backdrop />}
+      {cfg.scene === "xmas" && <ChristmasScene />}
       <button className="themebtn" title="Change colours" aria-label="Change colours" onClick={() => setOpen(true)}>🎨</button>
       {open && (
         <Modal onClose={() => setOpen(false)}>
@@ -57,13 +64,15 @@ export default function Themed({ area }: { area: Area }) {
                   <input type="color" value={all[a].bg} onChange={(e) => set(a, { bg: e.target.value })} />🎨
                 </label>
               </div>
-              <label className="check">
-                <input type="checkbox" checked={all[a].fall} onChange={(e) => set(a, { fall: e.target.checked })} />
-                <span>Wobbly platforms (like the sign-in screen)</span>
-              </label>
+              {SCENES.map(([k, label]) => (
+                <label key={k} className="check">
+                  <input type="radio" name={`scene-${a}`} checked={all[a].scene === k} onChange={() => set(a, { scene: k })} />
+                  <span>{label}</span>
+                </label>
+              ))}
             </div>
           ))}
-          <div className="row" style={{ justifyContent: "space-between", marginTop: 10 }}>
+          <div className="themeactions">
             <button className="ghost" onClick={() => { setAll(DEFAULT); save(DEFAULT); }}>Reset</button>
             <button onClick={() => setOpen(false)}>Done</button>
           </div>
