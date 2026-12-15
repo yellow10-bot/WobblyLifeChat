@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const at = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, {
     identity: user.id,
     name: `${p?.display_name || p?.username || "user"}${p?.is_admin ? " 🛡️" : ""}`,
-    ttl: "1h",
+    ttl: "6h",
   });
   at.addGrant({ room: `chat-${chatId}`, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false });
   return NextResponse.json({ token: await at.toJwt(), url: process.env.LIVEKIT_URL });
