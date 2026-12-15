@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
+import { Avatar, Confirm, Menu, Prompt } from "@/components/ui";
+import { deleteChat, leaveChat, renameChat } from "@/lib/chatActions";
 
 type Chat = { id: string; name: string; owner_id: string };
 type Listed = { id: string; name: string; owner_username: string; member_count: number; status: "member" | "requested" | "none" };
@@ -19,6 +21,7 @@ export default function Chats() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  const [dlg, setDlg] = useState<null | { k: "rename" | "delete" | "leave"; c: Chat }>(null);
   const [newPw, setNewPw] = useState("");
   const [resetUser, setResetUser] = useState("");
   const [resetPw, setResetPw] = useState("");
@@ -150,17 +153,28 @@ export default function Chats() {
       <div className="panel">
         <h3>Your chats ({chats.length})</h3>
         {chats.length === 0 && <div className="mute">You're not in any chats yet. Create one above, or request to join one below.</div>}
-        {chats.map((c) => (
-          <Link key={c.id} className="chatrow" href={`/chats/${c.id}`} prefetch={false}>
-            {c.name}
-            {c.owner_id === session.user.id && <span className="mute"> · you own this</span>}
-            {!!pending[c.id] && c.owner_id === session.user.id && (
-              <span style={{ color: "var(--accent)", fontWeight: 600 }}>
-                {" "}· {pending[c.id]} waiting to join
-              </span>
-            )}
-          </Link>
-        ))}
+        {chats.map((c) => {
+          const mine = c.owner_id === session.user.id;
+          return (
+            <div key={c.id} className="chatitem">
+              <Avatar name={c.name} size={36} />
+              <Link href={`/chats/${c.id}`} prefetch={false}>
+                {c.name}
+                {mine && <span className="mute"> · you own this</span>}
+                {!!pending[c.id] && mine && (
+                  <span style={{ color: "var(--accent)", fontWeight: 600 }}> · {pending[c.id]} waiting to join</span>
+                )}
+              </Link>
+              <Menu
+                label={`Options for ${c.name}`}
+                items={mine || isAdmin ? [
+                  { label: "Rename", icon: "✏️", onClick: () => setDlg({ k: "rename", c }) },
+                  { label: "Delete chat", icon: "🗑️", danger: true, onClick: () => setDlg({ k: "delete", c }) },
+                ] : [{ label: "Leave chat", icon: "🚪", danger: true, onClick: () => setDlg({ k: "leave", c }) }]}
+              />
+            </div>
+          );
+        })}
       </div>
 
       <div className="panel">
@@ -206,6 +220,21 @@ export default function Chats() {
       )}
       {note && <div className="mute" style={{ color: "var(--ok, #4ade80)" }}>{note}</div>}
       {err && <div className="err">{err}</div>}
+
+      {dlg?.k === "rename" && (
+        <Prompt title="Rename chat" initial={dlg.c.name} action="Save" onNo={() => setDlg(null)}
+          onSubmit={async (v) => { const e = await renameChat(dlg.c.id, v); setDlg(null); if (e) setErr(e); else load(); }} />
+      )}
+      {dlg?.k === "delete" && (
+        <Confirm title={`Delete "${dlg.c.name}"?`} action="Delete forever" onNo={() => setDlg(null)}
+          body="This removes the chat, every message and every picture in it for everyone. It can't be undone."
+          onYes={async () => { const e = await deleteChat(dlg.c.id); setDlg(null); if (e) setErr(e); else load(); }} />
+      )}
+      {dlg?.k === "leave" && (
+        <Confirm title={`Leave "${dlg.c.name}"?`} action="Leave" onNo={() => setDlg(null)}
+          body="You'll lose access to it. You can ask to join again later."
+          onYes={async () => { const e = await leaveChat(dlg.c.id, session.user.id); setDlg(null); if (e) setErr(e); else load(); }} />
+      )}
     </div>
   );
 }

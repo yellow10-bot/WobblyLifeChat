@@ -5,8 +5,10 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import Call from "@/components/Call";
+import { Avatar, Confirm, Menu, Modal, Prompt, wobName } from "@/components/ui";
+import { deleteChat, removeMember, renameChat } from "@/lib/chatActions";
 
-type Person = { user_id: string; profiles: { username: string; display_name: string | null; is_admin: boolean } | null };
+type Person = { user_id: string; joined_at?: string; profiles: { username: string; display_name: string | null; is_admin: boolean; created_at?: string } | null };
 type Msg = { id: number; user_id: string; body: string; image_path: string | null; created_at: string; profiles: { username: string; display_name: string | null; is_admin: boolean } | null };
 
 const nm = (p?: { username: string; display_name: string | null } | null) => p?.display_name || p?.username || "?";
@@ -32,6 +34,7 @@ export default function ChatPage() {
   const [err, setErr] = useState("");
   const [outsiderName, setOutsiderName] = useState("");
   const [myAdmin, setMyAdmin] = useState(false);
+  const [dlg, setDlg] = useState<null | { k: "rename" | "delete" } | { k: "remove" | "profile"; p: Person }>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -52,7 +55,7 @@ export default function ChatPage() {
       setState("member");
       const [m, p, r] = await Promise.all([
         supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles(username,display_name,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
-        supabase.from("chat_members").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
+        supabase.from("chat_members").select("user_id,joined_at,profiles(username,display_name,is_admin,created_at)").eq("chat_id", id),
         supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
       ]);
       if (Array.isArray(m.data)) setMsgs([...(m.data as unknown as Msg[])].reverse());
@@ -170,23 +173,20 @@ export default function ChatPage() {
     setAddName("");
   };
 
-  const del = async () => {
-    if (!window.confirm(`Delete "${chat?.name}" and all its messages for everyone? This can't be undone.`)) return;
-    setErr("");
-    const files = await supabase.storage.from("chat-images").list(id, { limit: 1000 });
-    if (files.data?.length) await supabase.storage.from("chat-images").remove(files.data.map((f) => `${id}/${f.name}`));
-    const { data, error } = await supabase.from("chats").delete().eq("id", id).select("id");
-    if (error) return setErr(error.message);
-    if (!data?.length) return setErr("Couldn't delete this chat.");
+  const doRename = async (name: string) => {
+    const e = await renameChat(id, name);
+    setDlg(null);
+    if (e) setErr(e); else load();
+  };
+  const doDelete = async () => {
+    const e = await deleteChat(id);
+    if (e) { setDlg(null); return setErr(e); }
     window.location.href = "/chats";
   };
-
-  const rename = async () => {
-    const n = window.prompt("New name for this chat:", chat?.name || "");
-    if (n === null) return;
-    const name = n.trim();
-    if (!name || name === chat?.name) return;
-    await run(supabase.rpc("rename_chat", { p_chat: id, p_name: name }));
+  const doRemove = async (p: Person) => {
+    const e = await removeMember(id, p.user_id);
+    setDlg(null);
+    if (e) setErr(e); else load();
   };
 
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).then(() => setErr("Link copied — people who open it can request to join."));
@@ -225,27 +225,35 @@ export default function ChatPage() {
             <Badge on={myAdmin} />
             {myAdmin && !members.some((m) => m.user_id === me) && <span className="mute"> · viewing as admin</span>}
           </b>
-          <button className="ghost sm" onClick={copyLink}>Share link</button>
-          {(isOwner || myAdmin) && (
-            <button className="ghost sm" onClick={rename}>Rename</button>
-          )}
-          {(isOwner || myAdmin) && (
-            <button className="ghost sm" onClick={del}>
-              Delete chat
-            </button>
-          )}
+          <button className="ghost sm" onClick={copyLink}>🔗 Share link</button>
+          <Menu
+            label="Chat options"
+            items={isOwner || myAdmin ? [
+              { label: "Rename chat", icon: "✏️", onClick: () => setDlg({ k: "rename" }) },
+              { label: "Delete chat", icon: "🗑️", danger: true, onClick: () => setDlg({ k: "delete" }) },
+            ] : []}
+          />
         </div>
         <div className="msgs">
-          {msgs.length === 0 && <div className="mute">No messages yet.</div>}
+          {msgs.length === 0 && (
+            <div className="hello">
+              <Avatar name={me} size={72} />
+              <div style={{ fontWeight: 700, marginTop: 8 }}>It's quiet in here…</div>
+              <div className="mute">Say hi, or send a picture 📷</div>
+            </div>
+          )}
           {msgs.map((m) => (
-            <div key={m.id} className={`msg ${m.user_id === me ? "me" : ""}`}>
-              <b>{nm(m.profiles)}<Badge on={m.profiles?.is_admin} /></b>
-              {m.image_path && (urls[m.image_path] ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="pic" src={urls[m.image_path]} alt="" onClick={() => window.open(urls[m.image_path!], "_blank")} onLoad={() => endRef.current?.scrollIntoView({ block: "end" })} />
-              ) : <div className="pic ph">Loading picture…</div>)}
-              {m.body}
-              <span className="t">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+            <div key={m.id} className={`msgrow ${m.user_id === me ? "me" : ""}`}>
+              <Avatar name={m.profiles?.username} size={34} />
+              <div className="bubble">
+                <b style={{ color: m.user_id === me ? "var(--accent)" : "var(--mute)", fontSize: 13 }}>{nm(m.profiles)}<Badge on={m.profiles?.is_admin} /></b>
+                {m.image_path && (urls[m.image_path] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="pic" src={urls[m.image_path]} alt="" onClick={() => window.open(urls[m.image_path!], "_blank")} onLoad={() => endRef.current?.scrollIntoView({ block: "end" })} />
+                ) : <div className="pic ph">Loading picture…</div>)}
+                {m.body}
+                <span className="t">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+              </div>
             </div>
           ))}
           <div ref={endRef} />
@@ -269,7 +277,7 @@ export default function ChatPage() {
       </main>
 
       <aside className="rside">
-        <Call chatId={id} />
+        <Call chatId={id} usernames={Object.fromEntries(members.map((m) => [m.user_id, m.profiles?.username || ""]))} />
 
         <div>
           <h3 className="mute" style={{ margin: "0 0 6px", fontSize: 12, textTransform: "uppercase", letterSpacing: ".08em" }}>
@@ -277,16 +285,19 @@ export default function ChatPage() {
           </h3>
           {members.map((p) => (
             <div className="person" key={p.user_id}>
+              <Avatar name={p.profiles?.username} size={30} />
               <span className="nm">
                 {nm(p.profiles)}
                 {p.user_id === chat?.owner_id ? " 👑" : ""}
                 <Badge on={p.profiles?.is_admin} />
               </span>
-              {isOwner && p.user_id !== me && (
-                <button className="ghost sm" onClick={() => run(supabase.from("chat_members").delete().eq("chat_id", id).eq("user_id", p.user_id))}>
-                  Remove
-                </button>
-              )}
+              <Menu
+                label={`Options for ${nm(p.profiles)}`}
+                items={[
+                  { label: "View profile", icon: "👤", onClick: () => setDlg({ k: "profile", p }) },
+                  ...(isOwner && p.user_id !== me ? [{ label: "Remove from chat", icon: "🚪", danger: true, onClick: () => setDlg({ k: "remove", p }) }] : []),
+                ]}
+              />
             </div>
           ))}
           {!isOwner && !myAdmin && (
@@ -339,6 +350,41 @@ export default function ChatPage() {
           </>
         )}
       </aside>
+
+      {dlg?.k === "rename" && <Prompt title="Rename chat" initial={chat?.name || ""} action="Save" onSubmit={doRename} onNo={() => setDlg(null)} />}
+      {dlg?.k === "delete" && (
+        <Confirm title={`Delete "${chat?.name}"?`} action="Delete forever" onYes={doDelete} onNo={() => setDlg(null)}
+          body="This removes the chat, every message and every picture in it for everyone. It can't be undone." />
+      )}
+      {dlg?.k === "remove" && (
+        <Confirm title={`Remove ${nm(dlg.p.profiles)}?`} action="Remove" onYes={() => doRemove(dlg.p)} onNo={() => setDlg(null)}
+          body="They'll lose access to this chat. They can ask to join again later." />
+      )}
+      {dlg?.k === "profile" && (() => {
+        const p = dlg.p;
+        const who = p.profiles;
+        const count = msgs.filter((m) => m.user_id === p.user_id).length;
+        const fmt = (d?: string) => (d ? new Date(d).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "—");
+        return (
+          <Modal onClose={() => setDlg(null)}>
+            <div className="profile">
+              <Avatar name={who?.username} size={96} />
+              <div className="big">{nm(who)}<Badge on={who?.is_admin} /></div>
+              <div className="mute">@{who?.username}</div>
+              <dl>
+                <dt>Wobbly</dt><dd style={{ textTransform: "capitalize" }}>{wobName(who?.username)}</dd>
+                <dt>Role here</dt><dd>{p.user_id === chat?.owner_id ? "👑 Owner" : who?.is_admin ? "🛡️ Admin" : "Member"}</dd>
+                <dt>In this chat since</dt><dd>{fmt(p.joined_at)}</dd>
+                <dt>Account made</dt><dd>{fmt(who?.created_at)}</dd>
+                <dt>Recent messages</dt><dd>{count}</dd>
+              </dl>
+            </div>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button className="ghost" onClick={() => setDlg(null)}>Close</button>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

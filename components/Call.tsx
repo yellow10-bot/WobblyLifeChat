@@ -2,8 +2,12 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { ConnectionState, Room, RoomEvent, Track } from "livekit-client";
 import { supabase } from "@/lib/supabase";
+import { Avatar } from "@/components/ui";
 
-export default function Call({ chatId }: { chatId: string }) {
+type Lobby = { id: string; username: string; name: string; admin: boolean; muted: boolean };
+
+export default function Call({ chatId, usernames = {} }: { chatId: string; usernames?: Record<string, string> }) {
+  const [lobby, setLobby] = useState<Lobby[]>([]);
   const [room, setRoom] = useState<Room | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -19,6 +23,28 @@ export default function Call({ chatId }: { chatId: string }) {
       roomRef.current?.disconnect();
     };
   }, []);
+
+  // Show who's in the call before you join (checked every few seconds while this page is open).
+  useEffect(() => {
+    if (room) return;
+    let stop = false;
+    const look = async () => {
+      if (document.hidden) return;
+      try {
+        const { data } = await supabase.auth.getSession();
+        const r = await fetch("/api/call-roster", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token}` },
+          body: JSON.stringify({ chatId }),
+        });
+        const j = await r.json();
+        if (!stop && r.ok && Array.isArray(j.people)) setLobby(j.people);
+      } catch {}
+    };
+    look();
+    const t = setInterval(look, 5000);
+    return () => { stop = true; clearInterval(t); };
+  }, [room, chatId]);
 
   const friendly = (e: unknown) => {
     const m = e instanceof Error ? e.message : String(e);
@@ -98,9 +124,24 @@ export default function Call({ chatId }: { chatId: string }) {
         Voice call
       </h3>
       {!room ? (
-        <button className="sm" disabled={busy} onClick={join}>
-          🎧 Join voice
-        </button>
+        <>
+          {lobby.length > 0 ? (
+            <>
+              <div className="live"><i /> {lobby.length} in the call now</div>
+              {lobby.map((p) => (
+                <div className="person" key={p.id}>
+                  <Avatar name={p.username || p.name} size={28} />
+                  <span className="nm">{p.name}{p.admin ? " 🛡️" : ""}{p.muted ? " 🔇" : ""}</span>
+                </div>
+              ))}
+            </>
+          ) : (
+            <div className="mute" style={{ marginBottom: 6 }}>Nobody's in the call yet.</div>
+          )}
+          <button className="sm" disabled={busy} onClick={join}>
+            {lobby.length > 0 ? "🎧 Jump in" : "🎧 Start voice call"}
+          </button>
+        </>
       ) : (
         <>
           {conn !== ConnectionState.Connected && <div className="mute">Reconnecting…</div>}
@@ -111,7 +152,7 @@ export default function Call({ chatId }: { chatId: string }) {
           )}
           {people.map((p) => (
             <div className="person" key={p.identity}>
-              <span className={`dot ${p.isSpeaking ? "speaking" : ""}`} />
+              <Avatar name={usernames[p.identity] || (p.name || "").replace(/ 🛡️$/, "")} size={28} speaking={p.isSpeaking} />
               <span className="nm">
                 {p.name}
                 {p === room.localParticipant ? " (you)" : ""}
