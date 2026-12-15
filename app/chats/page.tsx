@@ -18,6 +18,11 @@ export default function Chats() {
   const [username, setUsername] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [resetUser, setResetUser] = useState("");
+  const [resetPw, setResetPw] = useState("");
+  const [people, setPeople] = useState<{ username: string; display_name: string | null }[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -77,6 +82,37 @@ export default function Chats() {
     const { error } = await supabase.rpc("request_join", { p_chat: id });
     if (error) setErr(error.message);
     load();
+  };
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    supabase.from("profiles").select("username,display_name").order("username").then(({ data }) => {
+      if (Array.isArray(data)) setPeople(data);
+    });
+  }, [isAdmin]);
+
+  const changeMine = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(""); setNote("");
+    if (newPw.length < 8) return setErr("Password must be at least 8 characters");
+    const { error } = await supabase.auth.updateUser({ password: newPw });
+    if (error) return setErr(error.message);
+    setNewPw("");
+    setNote("Your password was changed.");
+  };
+
+  const resetTheirs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(""); setNote("");
+    const res = await fetch("/api/admin/set-password", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${session?.access_token}` },
+      body: JSON.stringify({ username: resetUser, password: resetPw }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) return setErr(j.error || "Couldn't reset that password");
+    setResetPw(""); setResetUser("");
+    setNote(`Password reset for ${j.name}. Tell them the new one — they can change it after they sign in.`);
   };
 
   if (!session) return null;
@@ -145,6 +181,30 @@ export default function Chats() {
           </div>
         ))}
       </div>
+
+      <div className="panel">
+        <h3>Change my password</h3>
+        <form className="row" onSubmit={changeMine}>
+          <input type="password" autoComplete="new-password" placeholder="New password (8+ characters)" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+          <button disabled={newPw.length < 8}>Change</button>
+        </form>
+      </div>
+
+      {isAdmin && (
+        <div className="panel">
+          <h3>🛡️ Reset someone&apos;s password</h3>
+          <div className="mute" style={{ marginBottom: 6 }}>For people who forgot theirs. Pick them, type a new password, then tell it to them.</div>
+          <form className="row" onSubmit={resetTheirs}>
+            <input list="people" placeholder="username" value={resetUser} onChange={(e) => setResetUser(e.target.value)} />
+            <datalist id="people">
+              {people.map((p) => <option key={p.username} value={p.username}>{p.display_name || p.username}</option>)}
+            </datalist>
+            <input type="text" autoComplete="off" placeholder="New password (8+ characters)" value={resetPw} onChange={(e) => setResetPw(e.target.value)} />
+            <button disabled={!resetUser.trim() || resetPw.length < 8}>Reset</button>
+          </form>
+        </div>
+      )}
+      {note && <div className="mute" style={{ color: "var(--ok, #4ade80)" }}>{note}</div>}
       {err && <div className="err">{err}</div>}
     </div>
   );

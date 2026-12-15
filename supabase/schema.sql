@@ -220,3 +220,15 @@ create policy "members upload chat images" on storage.objects for insert to auth
 create policy "owners and admins delete chat images" on storage.objects for delete to authenticated
   using (bucket_id = 'chat-images' and case when (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
          then (public.is_owner(((storage.foldername(name))[1])::uuid) or public.is_admin()) else false end);
+
+-- ---- Rename chats (migration "rename_chat"): owner or admin ----
+create or replace function public.rename_chat(p_chat uuid, p_name text) returns void
+language plpgsql security definer set search_path = public as $$
+declare n text := btrim(p_name);
+begin
+  if not (is_owner(p_chat) or is_admin()) then raise exception 'Only the chat owner or an admin can rename this chat'; end if;
+  if char_length(n) < 1 or char_length(n) > 60 then raise exception 'Chat name must be 1-60 characters'; end if;
+  update chats set name = n where id = p_chat;
+end $$;
+revoke all on function public.rename_chat(uuid, text) from public, anon;
+grant execute on function public.rename_chat(uuid, text) to authenticated;

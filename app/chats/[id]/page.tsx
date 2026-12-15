@@ -181,6 +181,14 @@ export default function ChatPage() {
     window.location.href = "/chats";
   };
 
+  const rename = async () => {
+    const n = window.prompt("New name for this chat:", chat?.name || "");
+    if (n === null) return;
+    const name = n.trim();
+    if (!name || name === chat?.name) return;
+    await run(supabase.rpc("rename_chat", { p_chat: id, p_name: name }));
+  };
+
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).then(() => setErr("Link copied — people who open it can request to join."));
 
   if (!session || state === "loading") return null;
@@ -218,6 +226,9 @@ export default function ChatPage() {
             {myAdmin && !members.some((m) => m.user_id === me) && <span className="mute"> · viewing as admin</span>}
           </b>
           <button className="ghost sm" onClick={copyLink}>Share link</button>
+          {(isOwner || myAdmin) && (
+            <button className="ghost sm" onClick={rename}>Rename</button>
+          )}
           {(isOwner || myAdmin) && (
             <button className="ghost sm" onClick={del}>
               Delete chat
