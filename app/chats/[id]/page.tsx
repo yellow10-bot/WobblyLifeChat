@@ -35,6 +35,11 @@ export default function ChatPage() {
   const [outsiderName, setOutsiderName] = useState("");
   const [myAdmin, setMyAdmin] = useState(false);
   const [dlg, setDlg] = useState<null | { k: "rename" | "delete" } | { k: "remove" | "profile"; p: Person }>(null);
+  const [reacts, setReacts] = useState<{ message_id: number; user_id: string; emoji: string }[]>([]);
+  const [online, setOnline] = useState<Record<string, boolean>>({});
+  const [typers, setTypers] = useState<string[]>([]);
+  const presRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const lastTyped = useRef(0);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -53,11 +58,13 @@ export default function ChatPage() {
       }
       setChat(c);
       setState("member");
-      const [m, p, r] = await Promise.all([
+      const [m, p, r, rx] = await Promise.all([
         supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles(username,display_name,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
         supabase.from("chat_members").select("user_id,joined_at,profiles(username,display_name,is_admin,created_at)").eq("chat_id", id),
         supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
+        supabase.from("message_reactions").select("message_id,user_id,emoji").eq("chat_id", id),
       ]);
+      if (Array.isArray(rx.data)) setReacts(rx.data);
       if (Array.isArray(m.data)) setMsgs([...(m.data as unknown as Msg[])].reverse());
       if (Array.isArray(p.data)) setMembers(p.data as unknown as Person[]);
       if (Array.isArray(r.data)) setReqs(r.data as unknown as Person[]);
@@ -78,12 +85,31 @@ export default function ChatPage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `chat_id=eq.${id}` }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_members", filter: `chat_id=eq.${id}` }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "join_requests", filter: `chat_id=eq.${id}` }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions", filter: `chat_id=eq.${id}` }, load)
       .subscribe();
+    // Who's here + who's typing (live only, nothing is stored).
+    const pres = supabase.channel(`here-${id}`, { config: { presence: { key: uid } } });
+    presRef.current = pres;
+    const sync = () => {
+      const st = pres.presenceState() as Record<string, { typing?: boolean; name?: string }[]>;
+      const on: Record<string, boolean> = {};
+      const ty: string[] = [];
+      for (const [k, v] of Object.entries(st)) {
+        on[k] = true;
+        if (k !== uid && v.some((x) => x.typing)) ty.push(v.find((x) => x.typing)?.name || "Someone");
+      }
+      setOnline(on); setTypers(ty);
+    };
+    pres.on("presence", { event: "sync" }, sync).subscribe((status) => {
+      if (status === "SUBSCRIBED") pres.track({ typing: false, name: "" });
+    });
     // Fallback so a removed/approved person's screen updates even if realtime hiccups.
     const poll = setInterval(load, 15000);
     return () => {
       clearInterval(poll);
       supabase.removeChannel(ch);
+      supabase.removeChannel(pres);
+      presRef.current = null;
     };
   }, [uid, id, load]);
 
@@ -148,6 +174,16 @@ export default function ChatPage() {
     setOutsiderName(data);
     setState("requested");
     load();
+  };
+
+  const react = async (mid: number, emoji: string) => {
+    const mine = reacts.some((r) => r.message_id === mid && r.user_id === me && r.emoji === emoji);
+    setReacts((rs) => mine ? rs.filter((r) => !(r.message_id === mid && r.user_id === me && r.emoji === emoji)) : [...rs, { message_id: mid, user_id: me!, emoji }]);
+    const q = mine
+      ? supabase.from("message_reactions").delete().eq("message_id", mid).eq("user_id", me!).eq("emoji", emoji)
+      : supabase.from("message_reactions").insert({ message_id: mid, chat_id: id, user_id: me, emoji });
+    const { error } = await q;
+    if (error) { setErr(error.message); load(); }
   };
 
   const send = async (e: React.FormEvent) => {
@@ -253,11 +289,25 @@ export default function ChatPage() {
                 ) : <div className="pic ph">Loading picture…</div>)}
                 {m.body}
                 <span className="t">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+                <div className="reacts">
+                  {Array.from(new Set(reacts.filter((r) => r.message_id === m.id).map((r) => r.emoji))).map((em) => {
+                    const who = reacts.filter((r) => r.message_id === m.id && r.emoji === em);
+                    const mine = who.some((r) => r.user_id === me);
+                    return <button key={em} className={`chip ${mine ? "mine" : ""}`} onClick={() => react(m.id, em)}>{em} {who.length}</button>;
+                  })}
+                  <span className="addreact">
+                    <button className="chip" aria-label="Add reaction">😊+</button>
+                    <span className="picker">{["👍", "❤️", "😂", "😮", "😢", "🎉"].map((em) => <button key={em} onClick={() => react(m.id, em)}>{em}</button>)}</span>
+                  </span>
+                </div>
               </div>
             </div>
           ))}
           <div ref={endRef} />
         </div>
+        {typers.length > 0 && (
+          <div className="typing"><span className="dots3"><i /><i /><i /></span> {typers.slice(0, 2).join(" & ")} {typers.length > 1 ? "are" : "is"} typing…</div>
+        )}
         {err && <div className="banner">{err}</div>}
         <form className="composer" onSubmit={send}>
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => sendPic(e.target.files?.[0])} />
@@ -266,7 +316,16 @@ export default function ChatPage() {
             placeholder="Message (you can paste a picture too)"
             value={text}
             maxLength={2000}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              const now = Date.now();
+              if (now - lastTyped.current > 2000) {
+                lastTyped.current = now;
+                const mp = members.find((x) => x.user_id === me)?.profiles;
+                presRef.current?.track({ typing: true, name: mp?.display_name || mp?.username || "Someone" });
+                setTimeout(() => presRef.current?.track({ typing: false, name: "" }), 3000);
+              }
+            }}
             onPaste={(e) => {
               const f = Array.from(e.clipboardData.files).find((x) => x.type.startsWith("image/"));
               if (f) { e.preventDefault(); sendPic(f); }
@@ -285,7 +344,7 @@ export default function ChatPage() {
           </h3>
           {members.map((p) => (
             <div className="person" key={p.user_id}>
-              <Avatar name={p.profiles?.username} size={30} />
+              <span className="avwrap"><Avatar name={p.profiles?.username} size={30} />{online[p.user_id] && <i className="onl" title="Here now" />}</span>
               <span className="nm">
                 {nm(p.profiles)}
                 {p.user_id === chat?.owner_id ? " 👑" : ""}

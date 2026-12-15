@@ -232,3 +232,21 @@ begin
 end $$;
 revoke all on function public.rename_chat(uuid, text) from public, anon;
 grant execute on function public.rename_chat(uuid, text) to authenticated;
+
+-- Emoji reactions (added later; additive)
+create table if not exists message_reactions (
+  message_id bigint not null references messages(id) on delete cascade,
+  chat_id uuid not null references chats(id) on delete cascade,
+  user_id uuid not null references profiles(id) on delete cascade,
+  emoji text not null check (char_length(emoji) between 1 and 8),
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id, emoji)
+);
+create index if not exists message_reactions_chat on message_reactions (chat_id);
+alter table message_reactions enable row level security;
+create policy "members see reactions" on message_reactions for select to authenticated using (is_member(chat_id));
+create policy "members react" on message_reactions for insert to authenticated
+  with check (user_id = auth.uid() and is_member(chat_id)
+    and exists (select 1 from messages m where m.id = message_id and m.chat_id = message_reactions.chat_id));
+create policy "remove own reaction" on message_reactions for delete to authenticated using (user_id = auth.uid());
+alter publication supabase_realtime add table message_reactions;
