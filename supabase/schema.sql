@@ -250,3 +250,22 @@ create policy "members react" on message_reactions for insert to authenticated
     and exists (select 1 from messages m where m.id = message_id and m.chat_id = message_reactions.chat_id));
 create policy "remove own reaction" on message_reactions for delete to authenticated using (user_id = auth.uid());
 alter publication supabase_realtime add table message_reactions;
+
+-- Profile editing (added later)
+alter table profiles drop constraint if exists display_name_matches_username;
+alter table profiles add constraint display_name_length check (display_name is null or char_length(btrim(display_name)) between 1 and 24);
+alter table profiles add column if not exists wobbly text
+  check (wobbly is null or wobbly in ('yellow','red','green','blue','purple','pink','orange','teal'));
+create or replace function update_my_profile(p_display text, p_wobbly text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare d text := btrim(coalesce(p_display, ''));
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if char_length(d) < 1 or char_length(d) > 24 then raise exception 'Name must be 1 to 24 characters'; end if;
+  if p_wobbly is not null and p_wobbly not in ('yellow','red','green','blue','purple','pink','orange','teal') then
+    raise exception 'Pick one of the Wobbly colours';
+  end if;
+  update profiles set display_name = d, wobbly = p_wobbly where id = auth.uid();
+end $$;
+revoke all on function update_my_profile(text, text) from public, anon;
+grant execute on function update_my_profile(text, text) to authenticated;

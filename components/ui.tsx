@@ -3,9 +3,17 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 
 // Every person gets one of the game's Wobbly colours, picked from their username.
 export const WOB = ["yellow", "red", "green", "blue", "purple", "pink", "orange", "teal"] as const;
-const WOB_BG = ["#ffc928", "#ef4a43", "#43c94f", "#3ab4ff", "#9a5af0", "#ff8fc5", "#ff8a1f", "#22bfae"];
+export const WOB_BG = ["#ffc928", "#ef4a43", "#43c94f", "#3ab4ff", "#9a5af0", "#ff8fc5", "#ff8a1f", "#22bfae"];
 
+// Colours people chose for themselves (filled in as profiles are loaded); everyone else gets one from their username.
+const picked: Record<string, string> = {};
+export function rememberWobbly(username?: string | null, colour?: string | null) {
+  if (!username) return;
+  if (colour) picked[username.toLowerCase()] = colour; else delete picked[username.toLowerCase()];
+}
 export function wobIndex(key?: string | null) {
+  const chosen = picked[(key || "").toLowerCase()];
+  if (chosen && WOB.indexOf(chosen as (typeof WOB)[number]) >= 0) return WOB.indexOf(chosen as (typeof WOB)[number]);
   const s = (key || "?").toLowerCase().replace(/[^a-z0-9_]/g, "");
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;

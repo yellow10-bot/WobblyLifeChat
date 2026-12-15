@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import Themed from "@/components/Themed";
 import { Avatar, Confirm, Menu, Prompt } from "@/components/ui";
+import ProfileEditor from "@/components/ProfileEditor";
 import { deleteChat, leaveChat, renameChat } from "@/lib/chatActions";
 
 type Chat = { id: string; name: string; owner_id: string };
@@ -22,6 +23,7 @@ export default function Chats() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  const [editing, setEditing] = useState(false);
   const [dlg, setDlg] = useState<null | { k: "rename" | "delete" | "leave"; c: Chat }>(null);
   const [newPw, setNewPw] = useState("");
   const [resetUser, setResetUser] = useState("");
@@ -125,8 +127,10 @@ export default function Chats() {
   return (
     <div className="page">
       <Themed area="lobby" />
+      {editing && <ProfileEditor userId={session.user.id} onClose={() => setEditing(false)} onSaved={() => {}} />}
       <div className="top">
         <h1>Your chats</h1>
+        <button className="ghost sm" onClick={() => setEditing(true)} title="Edit your profile">✏️ Edit profile</button>
         <span className="mute">@{username}</span>
         {isAdmin && (
           <span title="Admin" style={{ padding: "1px 6px", borderRadius: 6, background: "var(--accent)", color: "#fff", fontSize: 10, fontWeight: 700, letterSpacing: ".05em" }}>

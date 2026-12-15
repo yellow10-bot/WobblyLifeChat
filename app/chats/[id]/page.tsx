@@ -6,11 +6,12 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import Call from "@/components/Call";
 import Themed from "@/components/Themed";
-import { Avatar, Confirm, Menu, Modal, Prompt, wobName } from "@/components/ui";
+import { Avatar, Confirm, Menu, Modal, Prompt, rememberWobbly, wobName } from "@/components/ui";
+import ProfileEditor from "@/components/ProfileEditor";
 import { deleteChat, removeMember, renameChat } from "@/lib/chatActions";
 
-type Person = { user_id: string; joined_at?: string; profiles: { username: string; display_name: string | null; is_admin: boolean; created_at?: string } | null };
-type Msg = { id: number; user_id: string; body: string; image_path: string | null; created_at: string; profiles: { username: string; display_name: string | null; is_admin: boolean } | null };
+type Person = { user_id: string; joined_at?: string; profiles: { username: string; display_name: string | null; is_admin: boolean; created_at?: string; wobbly?: string | null } | null };
+type Msg = { id: number; user_id: string; body: string; image_path: string | null; created_at: string; profiles: { username: string; display_name: string | null; is_admin: boolean; wobbly?: string | null } | null };
 
 const nm = (p?: { username: string; display_name: string | null } | null) => p?.display_name || p?.username || "?";
 
@@ -35,6 +36,7 @@ export default function ChatPage() {
   const [err, setErr] = useState("");
   const [outsiderName, setOutsiderName] = useState("");
   const [myAdmin, setMyAdmin] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [dlg, setDlg] = useState<null | { k: "rename" | "delete" } | { k: "remove" | "profile"; p: Person }>(null);
   const [reacts, setReacts] = useState<{ message_id: number; user_id: string; emoji: string }[]>([]);
   const [online, setOnline] = useState<Record<string, boolean>>({});
@@ -60,11 +62,15 @@ export default function ChatPage() {
       setChat(c);
       setState("member");
       const [m, p, r, rx] = await Promise.all([
-        supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles!messages_user_id_fkey(username,display_name,is_admin)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
-        supabase.from("chat_members").select("user_id,joined_at,profiles(username,display_name,is_admin,created_at)").eq("chat_id", id),
-        supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin)").eq("chat_id", id),
+        supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles!messages_user_id_fkey(username,display_name,is_admin,wobbly)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
+        supabase.from("chat_members").select("user_id,joined_at,profiles(username,display_name,is_admin,created_at,wobbly)").eq("chat_id", id),
+        supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin,wobbly)").eq("chat_id", id),
         supabase.from("message_reactions").select("message_id,user_id,emoji").eq("chat_id", id),
       ]);
+      // remember the colours people picked before anything draws an avatar
+      for (const row of [...((m.data as any[]) || []), ...((p.data as any[]) || []), ...((r.data as any[]) || [])]) {
+        if (row?.profiles) rememberWobbly(row.profiles.username, row.profiles.wobbly);
+      }
       if (Array.isArray(rx.data)) setReacts(rx.data);
       if (Array.isArray(m.data)) setMsgs([...(m.data as unknown as Msg[])].reverse());
       if (Array.isArray(p.data)) setMembers(p.data as unknown as Person[]);
@@ -356,6 +362,7 @@ export default function ChatPage() {
                 label={`Options for ${nm(p.profiles)}`}
                 items={[
                   { label: "View profile", icon: "👤", onClick: () => setDlg({ k: "profile", p }) },
+                  ...(p.user_id === me ? [{ label: "Edit my profile", icon: "✏️", onClick: () => setEditing(true) }] : []),
                   ...(isOwner && p.user_id !== me ? [{ label: "Remove from chat", icon: "🚪", danger: true, onClick: () => setDlg({ k: "remove", p }) }] : []),
                 ]}
               />
@@ -412,6 +419,7 @@ export default function ChatPage() {
         )}
       </aside>
 
+      {editing && me && <ProfileEditor userId={me} onClose={() => setEditing(false)} onSaved={load} />}
       {dlg?.k === "rename" && <Prompt title="Rename chat" initial={chat?.name || ""} action="Save" onSubmit={doRename} onNo={() => setDlg(null)} />}
       {dlg?.k === "delete" && (
         <Confirm title={`Delete "${chat?.name}"?`} action="Delete forever" onYes={doDelete} onNo={() => setDlg(null)}
