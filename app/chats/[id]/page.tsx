@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import Call from "@/components/Call";
+import Themed from "@/components/Themed";
 import { Avatar, Confirm, Menu, Modal, Prompt, wobName } from "@/components/ui";
 import { deleteChat, removeMember, renameChat } from "@/lib/chatActions";
 
@@ -253,6 +254,7 @@ export default function ChatPage() {
 
   return (
     <div className="chatlayout">
+      <Themed area="chat" />
       <main className="main">
         <div className="chead">
           <Link href="/chats" prefetch={false}>←</Link>

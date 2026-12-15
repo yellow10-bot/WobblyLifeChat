@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
+import Themed from "@/components/Themed";
 import { Avatar, Confirm, Menu, Prompt } from "@/components/ui";
 import { deleteChat, leaveChat, renameChat } from "@/lib/chatActions";
 
@@ -123,6 +124,7 @@ export default function Chats() {
 
   return (
     <div className="page">
+      <Themed area="lobby" />
       <div className="top">
         <h1>Your chats</h1>
         <span className="mute">@{username}</span>
