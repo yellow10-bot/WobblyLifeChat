@@ -35,6 +35,20 @@ function snowRoof(len: number, y: number) {
 }
 const shadeHex = (c: string, k: number) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 
+// ---------------------------------------------------------------- festive lights (positions in house space)
+const BULB_COLS = ["#ff3b3b", "#3bd16f", "#ffd24a", "#4aa8ff", "#fff1d0"];
+function bulbSpots(): THREE.Vector3[] {
+  const out: THREE.Vector3[] = [], strand = (x0: number, x1: number, y: number, z: number, n: number, droop: number, scallops: number) => {
+    for (let i = 0; i <= n; i++) { const u = i / n; out.push(new THREE.Vector3(x0 + (x1 - x0) * u, y - droop * Math.sin(Math.PI * ((u * scallops) % 1)), z)); }
+  };
+  strand(-16, 16, H_ - 0.2, D_ / 2 + 1.9, 18, 0.7, 4);                 // along the front eave
+  strand(-15.2, 15.2, BASE + FH + 0.2, D_ / 2 + 0.55, 16, 0.5, 4);     // along the band between the floors
+  const hd = D_ / 2;                                                    // around the front door
+  for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; out.push(new THREE.Vector3(Math.cos(a) * 3.5, BASE + 7.7 + Math.sin(a) * 1.2, hd + 0.75)); }
+  for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) out.push(new THREE.Vector3(sx * 3.5, BASE + 6.8 - k * 1.7, hd + 0.75));
+  return out;
+}
+
 // ---------------------------------------------------------------- the houses
 const W_ = 32, D_ = 20, FH = 8.6, T = 0.8, BASE = 1.0, H_ = BASE + FH * 2;
 const warm = "#f4dcaa", wood = "#b9824f", ceil = "#fbeccb";
@@ -188,9 +202,35 @@ export function startStreet(mount: HTMLElement): () => void {
     disposables.push(lampGeo, lampBulb);
     const houseList = low ? NH - 2 : NH;
     for (let i = 0; i < houseList; i++) {
-      const { g } = house(walls[i % walls.length], i); g.position.copy(at(i * SP, 0)); g.rotation.y = yaw; sc.add(g);
+      const { g, chimney } = house(walls[i % walls.length], i); g.userData.house = i; g.userData.chimney = chimney; g.position.copy(at(i * SP, 0)); g.rotation.y = yaw; sc.add(g);
       g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) disposables.push(m.geometry); });
       const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.copy(at(i * SP + SP / 2, 28.5)); sc.add(l);
+    }
+    // festive string lights on every house + a puff of smoke from each chimney
+    const spots = bulbSpots(), nb = spots.length * houseList;
+    const bulbGeo = new THREE.SphereGeometry(0.5, 8, 6), haloGeo = new THREE.SphereGeometry(1.5, 8, 6);
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff }), haloMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, nb), halos = new THREE.InstancedMesh(haloGeo, haloMat, nb);
+    bulbs.frustumCulled = halos.frustumCulled = false; sc.add(bulbs, halos); disposables.push(bulbGeo, haloGeo, bulbMat, haloMat, bulbs, halos);
+    const bulbBase: THREE.Color[] = [], bulbPh: number[] = [], mm = new THREE.Matrix4(), hm = new THREE.Matrix4();
+    const smokeTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g2 = c.getContext("2d")!; const gr = g2.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,0.95)"); gr.addColorStop(0.5, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    disposables.push(smokeTex);
+    const puffs: { s: THREE.Sprite; x: number; y: number; z: number; ph: number; life: number; wob: number }[] = [];
+    const PUFFS = low ? 4 : 7;
+    for (let i = 0; i < houseList; i++) {
+      const hg = sc.children.find((o) => o.userData.house === i)!; hg.updateMatrixWorld(true);
+      spots.forEach((p, j) => {
+        const k = i * spots.length + j; mm.compose(p.clone().applyMatrix4(hg.matrixWorld), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+        bulbs.setMatrixAt(k, mm); halos.setMatrixAt(k, mm);
+        const c = new THREE.Color(BULB_COLS[(j + i) % BULB_COLS.length]); bulbBase.push(c); bulbPh.push(Math.random() * 6.28);
+        bulbs.setColorAt(k, c); halos.setColorAt(k, c);
+      });
+      const cp = (hg.userData.chimney as THREE.Vector3).clone().applyMatrix4(hg.matrixWorld);
+      for (let j = 0; j < PUFFS; j++) {
+        const mat = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0xffffff });
+        const sp = new THREE.Sprite(mat); sc.add(sp); disposables.push(mat);
+        puffs.push({ s: sp, x: cp.x, y: cp.y, z: cp.z, ph: (j / PUFFS) + i * 0.137, life: 8 + (i % 3), wob: Math.random() * 6.28 });
+      }
     }
     // forest on the far side: thick at the back, thinning toward the road, in clumps
     {
@@ -338,9 +378,26 @@ export function startStreet(mount: HTMLElement): () => void {
     applyEnv(envNow());
 
     let time = 0, last = performance.now(), envClock = 0;
+    const smokeTint = new THREE.Color(), cTmp = new THREE.Color();
+    let curEnv = envNow();
+    const animateFestive = (t: number) => {
+      const n = curEnv.night, glow = 0.5 + 0.9 * n;
+      for (let k = 0; k < bulbBase.length; k++) {
+        const tw = 0.6 + 0.4 * Math.sin(t * 2.1 + bulbPh[k]) * Math.sin(t * 0.7 + bulbPh[k] * 2);
+        cTmp.copy(bulbBase[k]).multiplyScalar(glow * tw); bulbs.setColorAt(k, cTmp); halos.setColorAt(k, cTmp);
+      }
+      bulbs.instanceColor!.needsUpdate = true; halos.instanceColor!.needsUpdate = true; haloMat.opacity = 0.03 + n * 0.17;
+      smokeTint.set("#b4bccb").lerp(new THREE.Color("#5b6486"), n);
+      for (const p of puffs) {
+        const u = (((t / p.life + p.ph) % 1) + 1) % 1;
+        p.s.position.set(p.x + u * 9 + Math.sin(t * 0.6 + p.wob) * u * 1.8, p.y + u * 15, p.z + Math.cos(t * 0.5 + p.wob) * u * 1.2);
+        const sz = 3.2 + u * 10; p.s.scale.set(sz, sz, 1);
+        (p.s.material as THREE.SpriteMaterial).opacity = 0.85 * Math.min(1, u * 8) * (1 - u) ** 1.4; (p.s.material as THREE.SpriteMaterial).color.copy(smokeTint);
+      }
+    };
     const step = (dt: number) => {
-      time += dt; envClock += dt;
-      if (envClock > 0.5) { envClock = 0; applyEnv(envNow()); }
+      time += dt; envClock += dt; animateFestive(time);
+      if (envClock > 0.5) { envClock = 0; curEnv = envNow(); applyEnv(curEnv); }
       for (const k of crowd) tickWalker(k, dt, time);
       place(time);
     };
@@ -352,7 +409,7 @@ export function startStreet(mount: HTMLElement): () => void {
       window.__xmas = {
         step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
         render: () => renderer.render(sc, camera),
-        setHour: (h: number) => { window.__xmasHour = h; applyEnv(envNow()); },
+        setHour: (h: number) => { window.__xmasHour = h; curEnv = envNow(); applyEnv(curEnv); },
         camera, crowd,
         snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
       };

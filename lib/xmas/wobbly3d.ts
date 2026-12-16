@@ -10,14 +10,14 @@ export type Hat = { kind: "beanie"; color: string; stripe?: string; pom?: string
 export type Outfit = { id: string; name: string; skin: string; coat: Coat; pants: string; boots: string; mittens: string; hat?: Hat; scarf?: { color: string; stripe?: string } };
 
 export const WINTER: Outfit[] = [
-  { id: "puffer-green", name: "Green puffer", skin: "yellow", coat: { kind: "puffer", color: "#2f7d4f" }, pants: "#2b3445", boots: "#6b4a32", mittens: "#2f7d4f", hat: { kind: "beanie", color: "#f2e8d5", pom: "#f2e8d5" }, scarf: { color: "#e6b43c" } },
-  { id: "parka-navy", name: "Navy parka", skin: "yellow", coat: { kind: "parka", color: "#2a3f6b" }, pants: "#3a3f4a", boots: "#5a3b27", mittens: "#aeb4be", hat: { kind: "hood", fur: "#f1ead9" } },
-  { id: "puffer-red", name: "Red puffer", skin: "yellow", coat: { kind: "puffer", color: "#d63a3a" }, pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "beanie", color: "#d63a3a", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#f4f6fa" } },
-  { id: "knit-plum", name: "Plum sweater", skin: "yellow", coat: { kind: "knit", color: "#7a3b76" }, pants: "#3b5b8c", boots: "#7a5640", mittens: "#7a3b76", hat: { kind: "beanie", color: "#f2e8d5", pom: "#f2e8d5" }, scarf: { color: "#9aa3b2" } },
-  { id: "puffer-mustard", name: "Teal puffer", skin: "yellow", coat: { kind: "puffer", color: "#2f8f9d" }, pants: "#2f3a52", boots: "#2b2b33", mittens: "#aeb4be", hat: { kind: "earmuffs", color: "#2a2a2a" } },
-  { id: "puffer-charcoal", name: "Charcoal puffer", skin: "yellow", coat: { kind: "puffer", color: "#3a3f4a" }, pants: "#2b3445", boots: "#8a5a3a", mittens: "#ff7a6b", hat: { kind: "beanie", color: "#ff7a6b", pom: "#ff7a6b" }, scarf: { color: "#ff7a6b", stripe: "#f1e6d2" } },
-  { id: "wool-red", name: "Wool coat", skin: "yellow", coat: { kind: "wool", color: "#8e2a35" }, pants: "#2b3445", boots: "#2b2b33", mittens: "#222", hat: { kind: "beanie", color: "#7c8595", pom: "#7c8595" }, scarf: { color: "#f1e6d2" } },
-  { id: "knit-oat", name: "Cable sweater", skin: "yellow", coat: { kind: "knit", color: "#e6d5b8" }, pants: "#4a5a7a", boots: "#6b4a32", mittens: "#c63a3a", hat: { kind: "beanie", color: "#c63a3a", stripe: "#f4f6fa", pom: "#f4f6fa" } },
+  { id: "red-candy", name: "Red puffer, candy-cane scarf", skin: "yellow", coat: { kind: "puffer", color: "#c9302c" }, pants: "#2b3445", boots: "#3a2a22", mittens: "#f4f6fa", hat: { kind: "beanie", color: "#1f6b3f", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#c9302c", stripe: "#f4f6fa" } },
+  { id: "green-parka", name: "Pine parka", skin: "yellow", coat: { kind: "parka", color: "#1f6b3f" }, pants: "#3a3f4a", boots: "#5a3b27", mittens: "#c9302c", hat: { kind: "hood", fur: "#f4f6fa" } },
+  { id: "red-knit", name: "Red sweater", skin: "yellow", coat: { kind: "knit", color: "#b92b32" }, pants: "#2b3445", boots: "#5a3b27", mittens: "#1f6b3f", hat: { kind: "beanie", color: "#f4f6fa", stripe: "#c9302c", pom: "#c9302c" }, scarf: { color: "#1f6b3f", stripe: "#f4f6fa" } },
+  { id: "green-knit", name: "Green sweater", skin: "yellow", coat: { kind: "knit", color: "#2c7a4b" }, pants: "#3b4a6c", boots: "#3a2a22", mittens: "#c9302c", hat: { kind: "beanie", color: "#c9302c", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#f4f6fa" } },
+  { id: "snow-puffer", name: "Snow puffer, red earmuffs", skin: "yellow", coat: { kind: "puffer", color: "#eef2f8" }, pants: "#3a3f4a", boots: "#6b4a32", mittens: "#c9302c", hat: { kind: "earmuffs", color: "#c9302c" }, scarf: { color: "#1f6b3f", stripe: "#c9302c" } },
+  { id: "gold-green", name: "Gold-trim green puffer", skin: "yellow", coat: { kind: "puffer", color: "#25623c" }, pants: "#2b3445", boots: "#2b2b33", mittens: "#e3b23c", hat: { kind: "beanie", color: "#e3b23c", stripe: "#25623c", pom: "#f4f6fa" }, scarf: { color: "#c9302c" } },
+  { id: "wool-red", name: "Red wool coat", skin: "yellow", coat: { kind: "wool", color: "#a82430" }, pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "beanie", color: "#1f6b3f", pom: "#f4f6fa" }, scarf: { color: "#f4f6fa", stripe: "#1f6b3f" } },
+  { id: "cream-knit", name: "Cream cable sweater", skin: "yellow", coat: { kind: "knit", color: "#efe2c6" }, pants: "#3b4a6c", boots: "#6b4a32", mittens: "#c9302c", hat: { kind: "beanie", color: "#c9302c", stripe: "#1f6b3f", pom: "#f4f6fa" }, scarf: { color: "#c9302c", stripe: "#e3b23c" } },
 ];
 
 type Piece = { g: THREE.BufferGeometry; c: string; gloss?: boolean };
