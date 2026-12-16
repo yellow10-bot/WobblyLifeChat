@@ -210,10 +210,10 @@ export class Wobbly3D {
       for (const s of [-1, 1]) add(H, ell(0.6, 1.05, 1.05, s * 3.0, hy + 0.05, 0), h.color);
     } else if (h?.kind === "elf" || h?.kind === "santa") {
       // a tall hat whose tip curls over (elf) or flops down and to the side (santa), on a big fluffy rim
-      const elf = h.kind === "elf", y0 = hy + 0.75, Rc = elf ? 3.5 : 3.9, th = elf ? 2.0 : 2.3, r0 = 2.94, rot = elf ? -0.25 : -0.7, Y = new THREE.Vector3(0, 1, 0);
+      const elf = h.kind === "elf", y0 = hy + 0.75, Rc = elf ? 3.5 : 3.9, th = elf ? 2.0 : 2.3, r0 = elf ? 2.84 : 2.94, rot = elf ? 1.45 : -0.7, Y = new THREE.Vector3(0, 1, 0);
       const path = (u: number) => new THREE.Vector3(Rc * (1 - Math.cos(u * th)) * 0.85, y0 + Rc * Math.sin(u * th), 0);
       const cone = tube(path, (u) => 0.18 + (r0 - 0.18) * Math.pow(1 - u, elf ? 1.0 : 0.85), 24, 20); X(cone, 0, 0, -0.05, 1, 1, 0.93); cone.rotateY(rot); add(H, cone, h.color);
-      add(H, fluff(2.6, 0.44, 2.4, y0 - 0.1, 0.1, 1.3), h.trim);
+      if (elf) add(H, fluff(2.68, 0.27, 2.46, y0 - 0.02, 0.07, 1.2), h.trim); else add(H, fluff(2.6, 0.44, 2.4, y0 - 0.1, 0.1, 1.3), h.trim);
       const tip = path(1).applyAxisAngle(Y, rot); tip.z -= 0.05;
       if (elf) { add(H, ell(0.62, 0.62, 0.62, tip.x, tip.y - 0.35, tip.z), (h as { bell?: string }).bell || "#e3b23c", true); add(H, ell(0.2, 0.06, 0.06, tip.x, tip.y - 0.55, tip.z + 0.5), "#7a5a1c"); }
       else add(H, jit(X(new THREE.IcosahedronGeometry(1, 2), tip.x, tip.y - 0.5, tip.z, 1.0, 1.0, 1.0), 0.16), h.trim);
