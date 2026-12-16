@@ -1,11 +1,12 @@
 // Little low-poly cars for the winter street, modelled on the user's reference set: chunky boxy bodies, light-blue glass with the
 // seats showing through, thick black bumpers, dark slatted grilles, square headlights and small grey-hubbed wheels.
-// Cars face +x, up is +y, width runs along z. Seven models: pink convertible (the user's own 3D model, see pinkCar.ts), yellow hatchback (also the user's own, see yellowCar.ts), blue hatchback, red pickup,
-// purple wagon, teal sedan and a white flatbed truck.
+// Cars face +x, up is +y, width runs along z. Eight models: pink convertible, yellow hatchback and white pickup (the user's own 3D models, see pinkCar.ts, yellowCar.ts and whitePickup.ts),
+// blue hatchback, red pickup, purple wagon, teal sedan and a white flatbed truck.
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildYellowHatch } from "./yellowCar";
 import { buildPinkConvertible } from "./pinkCar";
+import { buildWhitePickup } from "./whitePickup";
 
 const paint = (g0: THREE.BufferGeometry, c: string) => {
   const g = g0.index ? g0.toNonIndexed() : g0;
@@ -37,7 +38,7 @@ export interface Car {
   g: THREE.Group; body: THREE.Group; wheels: THREE.Mesh[]; R: number; L: number; W: number;
   heads: THREE.Vector3[]; tails: THREE.Vector3[]; dispose: () => void;
 }
-export const CAR_KINDS = 7;
+export const CAR_KINDS = 8;
 
 interface Cfg { L: number; W: number; R: number; wF: number; wR: number; belt: number; color: string; top: number[][]; tailY: number }
 interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number; wins: [number, number][]; seats: number[]; open?: boolean }
@@ -45,8 +46,9 @@ interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number
 const BLACK = "#16171b", GREY = "#8d929c", SEAT = "#59606c", SNOW = "#f6f9ff";
 
 export function buildCar(kind: number): Car {
-  if (kind === 0) return buildPinkConvertible();   // the pink convertible and the yellow hatchback are the user's own 3D models; the other five are still built by hand below
+  if (kind === 0) return buildPinkConvertible();   // the pink convertible and the yellow hatchback are the user's own 3D models; the other five are still built by hand below (and the white pickup is a third of the user's own models, added as an eighth)
   if (kind === 1) return buildYellowHatch();
+  if (kind === 7) return buildWhitePickup();       // an eighth model: the white flatbed pickup, also the user's own 3D model
   const P: THREE.BufferGeometry[] = [], GL: THREE.BufferGeometry[] = [], LT: THREE.BufferGeometry[] = [];
   const glass = "#a8d4ec", ys = 0.7;
   // ---- the seven models
