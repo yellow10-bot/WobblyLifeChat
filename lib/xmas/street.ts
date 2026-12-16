@@ -277,13 +277,17 @@ export function startStreet(mount: HTMLElement): () => void {
         g.rotateY(yaw); const p = at(t, off); g.translate(p.x, h / 2 - 1, p.z); parts.push(g);
         if (cap) { const c = new THREE.BoxGeometry(w * 1.04, 1.6, d * 1.04).toNonIndexed(), cu = c.getAttribute("uv"); for (let i = 0; i < cu.count; i++) cu.setXY(i, 0.015, 0.015); const cc = new Float32Array(cu.count * 3).fill(1); c.setAttribute("color", new THREE.BufferAttribute(cc, 3)); c.rotateY(yaw); c.translate(p.x, h - 1 + 0.8, p.z); parts.push(c); }
       };
-      const cnt = low ? 50 : 90;
-      for (let i = 0; i < cnt; i++) {
-        const t = 260 + rnd() * 520, off = -230 + rnd() * 190, mid = Math.exp(-Math.pow((t - 520) / 200, 2));   // tallest toward the middle of the view
-        const h = 70 + rnd() * 70 + mid * rnd() * 130 + (rnd() < 0.1 ? 60 : 0), w = 16 + rnd() * 20, d = 16 + rnd() * 18;
-        place(w, h, d, t, off, tints[Math.floor(rnd() * tints.length)]);
-        if (h > 120 && rnd() < 0.6) { const a = new THREE.BoxGeometry(1.2, 22, 1.2).toNonIndexed(), au = a.getAttribute("uv"); for (let j = 0; j < au.count; j++) au.setXY(j, 0.015, 0.015); a.setAttribute("color", new THREE.BufferAttribute(new Float32Array(au.count * 3).fill(0.35), 3)); a.rotateY(yaw); const p = at(t, off); a.translate(p.x, h + 10, p.z); parts.push(a); }
-      }
+      // the skyline footprint the user painted: [t, off, width, height] along the street, front row of the silhouette
+      const PAINTED: number[][] = [[384.2, -150, 28.2, 64.2], [429.6, -150, 30.6, 79.4], [484.3, -150, 33.6, 91.1], [551.2, -150, 37.4, 112.7], [634.8, -150, 42.1, 139.6], [742.4, -150, 48.4, 164.9], [886.2, -150, 56.9, 187.9], [174.8, 52.8, 11.3, 61.3], [178.6, 60.9, 11.5, 61.3], [182.3, 69, 11.6, 61.3], [171.6, 78.3, 10.9, 60.8], [162.4, 86.3, 10.3, 58.4], [178.6, 93.3, 11.3, 58.8], [215.4, 102.2, 13.6, 62.1], [268.1, 114.8, 16.9, 61.1], [349.3, 134.4, 22, 59.4]];
+      const lowDetail = low ? 1 : 2;
+      PAINTED.forEach(([t, off, w, h], i) => {
+        const field = off > 0;                                   // on the snowfield between road and forest, or behind the houses
+        const tint = tints[Math.floor(rnd() * tints.length)];
+        place(w * 0.62, h, w * 0.7, t - w * 0.2, off, tint);       // the building that makes the painted skyline
+        place(w * 0.55, h * (0.78 + rnd() * 0.16), w * 0.65, t + w * 0.3, off + (field ? 0 : 6), tints[Math.floor(rnd() * tints.length)]);
+        for (let k = 0; k < lowDetail; k++) place(w * (0.6 + rnd() * 0.3), h * (0.55 + rnd() * 0.3), w * 0.7, t + (rnd() - 0.5) * w, off + (field ? 10 + rnd() * 14 : -18 - rnd() * 40), tints[Math.floor(rnd() * tints.length)]);
+        if (h > 100 && i % 2 === 0) { const a = new THREE.BoxGeometry(1.2, 22, 1.2).toNonIndexed(), au = a.getAttribute("uv"); for (let j = 0; j < au.count; j++) au.setXY(j, 0.015, 0.015); a.setAttribute("color", new THREE.BufferAttribute(new Float32Array(au.count * 3).fill(0.35), 3)); a.rotateY(yaw); const p = at(t - w * 0.2, off); a.translate(p.x, h + 10, p.z); parts.push(a); }
+      });
       const merged = mergeGeometries(parts, false)!; parts.forEach((g) => g.dispose());
       const cityMesh = new THREE.Mesh(merged, cityMat); cityMesh.frustumCulled = false; sc.add(cityMesh); disposables.push(merged);
     }
