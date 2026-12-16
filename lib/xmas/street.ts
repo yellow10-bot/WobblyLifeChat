@@ -359,6 +359,42 @@ export function startStreet(mount: HTMLElement): () => void {
       lamps.forEach((l, i) => { m4.compose(new THREE.Vector3(l.x, 0, l.z), q4, new THREE.Vector3(0.9, 0.9, 0.9)); lampsA.setMatrixAt(i, m4); lampsB.setMatrixAt(i, m4); });
       lampsA.count = lampsB.count = lamps.length; lampsA.frustumCulled = lampsB.frustumCulled = false; sc.add(lampsA, lampsB); disposables.push(lampsA, lampsB);
     }
+    // christmas market on the open snow across the road from the first houses
+    {
+      const solid: THREE.BufferGeometry[] = [], lit: THREE.BufferGeometry[] = [], gems: { p: THREE.Vector3; c: string; k: number }[] = [];
+      const cone = (r: number, h: number, x: number, y: number, z: number, c: string) => paint(new THREE.ConeGeometry(r, h, 9).translate(x, y, z), c);
+      solid.push(box(76, 0.3, 34, 0, 0.0, 0, "#cdc6c4"), box(76.6, 0.34, 0.8, 0, 0.0, -17.1, "#8d8794"), box(76.6, 0.34, 0.8, 0, 0.0, 17.1, "#8d8794"), box(0.8, 0.34, 34, -38.1, 0.0, 0, "#8d8794"), box(0.8, 0.34, 34, 38.1, 0.0, 0, "#8d8794"));
+      const canopies = ["#c23b3b", "#2f7d4f", "#c23b3b", "#2f7d4f", "#2f7d4f", "#c23b3b", "#2f7d4f", "#c23b3b"], goods = ["#d9534f", "#f2c14e", "#4f9d69", "#8b5a3c", "#e9eef7", "#c9732f"];
+      let si = 0;
+      for (const row of [-1, 1]) for (let j = 0; j < 4; j++, si++) {
+        const sx = -16.5 + j * 11, f = -row, sz = row * 9.5, cc = canopies[si], wood = "#6b4a33";
+        solid.push(box(10, 7.2, 0.4, sx, 3.6, sz - f * 3, wood), box(9.6, 3.2, 1.6, sx, 1.7, sz + f * 2.2, wood), box(10.2, 0.4, 2.0, sx, 3.4, sz + f * 2.2, "#e9eef7"));
+        for (const px of [-4.8, 4.8]) for (const pz of [-3, 3]) solid.push(box(0.5, 7.2, 0.5, sx + px, 3.6, sz + pz, "#4a3426"));
+        solid.push(gable(7.6, 2.4, 11, sx, 7.2, sz, cc), gable(4.0, 1.5, 11.2, sx, 8.4, sz, "#f6f9ff"), box(10.6, 0.9, 0.3, sx, 6.75, sz + f * 3.75, "#f4efe6"));
+        for (let g = 0; g < 7; g++) solid.push(box(0.9 + (g % 3) * 0.3, 0.9 + ((g + si) % 3) * 0.35, 0.9, sx - 4 + g * 1.3, 3.6 + 0.6 + ((g + si) % 3) * 0.17, sz + f * 2.2, goods[(g + si) % goods.length]));
+        for (const lx of [-3, 3]) lit.push(box(0.9, 1.3, 0.9, sx + lx, 5.9, sz + f * 2.6, "#ffd88a"));
+        for (let b = 0; b < 9; b++) gems.push({ p: new THREE.Vector3(sx - 5 + b * 1.25, 6.55, sz + f * 3.85), c: BULB_COLS[(b + si) % BULB_COLS.length], k: 1 });
+      }
+      // the big tree at one end, with ornaments and a star
+      const tx = 29;
+      solid.push(box(1.8, 3.4, 1.8, tx, 1.7, 0, "#5a4030"));
+      for (let j = 0; j < 4; j++) solid.push(cone(6.4 - j * 1.45, 8.2, tx, 4.6 + j * 5.0 + 4.1 - 4.1, 0, j % 2 ? "#2f7a4f" : "#276944"));
+      const starG = box(2.4, 2.4, 0.7, tx, 25.6, 0, "#ffd24a"); starG.rotateZ(0); lit.push(starG, box(2.4, 2.4, 0.7, tx, 25.6, 0, "#ffd24a", Math.PI / 4));
+      let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+      for (let o = 0; o < 34; o++) { const j = Math.floor(rr() * 4), u = 0.15 + rr() * 0.6, rad = (6.4 - j * 1.45) * (1 - u) + 0.3, a = rr() * 6.283; gems.push({ p: new THREE.Vector3(tx + Math.cos(a) * rad, 4.6 + j * 5.0 + u * 8.2 - 4.1 + 0.5, Math.sin(a) * rad), c: BULB_COLS[o % BULB_COLS.length], k: 1.5 }); }
+      // little trees and barrels at the other corners, lamp posts at the corners
+      for (const [x, z] of [[-34, -13], [-34, 13], [34, -13], [34, 13]] as number[][]) {
+        solid.push(box(0.9, 1.6, 0.9, x, 0.8, z, "#5a4030"), cone(3.4, 5, x, 4, z, "#2f7a4f"), cone(2.5, 4.2, x, 6.4, z, "#276944"));
+      }
+      for (const [x, z] of [[-24, 0], [-14, 1.5], [10, -1.5], [20, 0.5]] as number[][]) solid.push(paint(new THREE.CylinderGeometry(1.2, 1.2, 2.2, 10).translate(x, 1.1, z), "#7d5233"), paint(new THREE.CylinderGeometry(1.25, 1.25, 0.25, 10).translate(x, 1.5, z), "#3a3a44"), paint(new THREE.CylinderGeometry(1.0, 1.0, 0.2, 10).translate(x, 2.25, z), "#f6f9ff"));
+      const mg = new THREE.Group(); mg.position.copy(at(100, 66)); mg.rotation.y = yaw; sc.add(mg);
+      const sm = new THREE.Mesh(mergeGeometries(solid)!, lam), lm = new THREE.Mesh(mergeGeometries(lit)!, bas);
+      sm.frustumCulled = lm.frustumCulled = false; mg.add(sm, lm); disposables.push(sm.geometry, lm.geometry);
+      for (const [x, z] of [[-37, -16], [-37, 16], [37, -16], [37, 16]] as number[][]) { const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.set(x, 0, z); mg.add(l); }
+      const gm = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), gems.length), gmM = new THREE.Matrix4();
+      gems.forEach((g, i) => { gmM.compose(g.p, new THREE.Quaternion(), new THREE.Vector3(g.k, g.k, g.k)); gm.setMatrixAt(i, gmM); gm.setColorAt(i, new THREE.Color(g.c)); });
+      gm.frustumCulled = false; mg.add(gm); disposables.push(gm.material as THREE.Material, gm);
+    }
     // mountains behind the houses
     for (let i = 0; i < 9; i++) { const h = 150 + ((i * 37) % 5) * 22, m = mountain(130 + (i % 3) * 25, h, i * 1.7); const p = at(-120 + i * 105, -420 - (i % 3) * 80); m.position.set(p.x, h / 2 - 2, p.z); sc.add(m); disposables.push(m.geometry, m.material as THREE.Material); }
     for (let i = 0; i < 7; i++) { const h = 85 + ((i * 53) % 4) * 18, m = mountain(95, h, i * 2.3 + 5); const p = at(-60 + i * 130, -300); m.position.set(p.x, h / 2 - 2, p.z); sc.add(m); disposables.push(m.geometry, m.material as THREE.Material); }
