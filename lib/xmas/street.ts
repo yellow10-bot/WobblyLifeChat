@@ -359,55 +359,140 @@ export function startStreet(mount: HTMLElement): () => void {
       lamps.forEach((l, i) => { m4.compose(new THREE.Vector3(l.x, 0, l.z), q4, new THREE.Vector3(0.9, 0.9, 0.9)); lampsA.setMatrixAt(i, m4); lampsB.setMatrixAt(i, m4); });
       lampsA.count = lampsB.count = lamps.length; lampsA.frustumCulled = lampsB.frustumCulled = false; sc.add(lampsA, lampsB); disposables.push(lampsA, lampsB);
     }
-    // christmas market: single stalls scattered across the open snow, out of the way, no paved floor
+    // christmas market: a loose cluster of different booths around a big tree, no paved floor
     {
-      const solid: THREE.BufferGeometry[] = [], lit: THREE.BufferGeometry[] = [], gems: { p: THREE.Vector3; c: string; k: number }[] = [];
-      const cone = (r: number, h: number, x: number, y: number, z: number, c: string) => paint(new THREE.ConeGeometry(r, h, 9).translate(x, y, z), c);
-      const goods = ["#d9534f", "#f2c14e", "#4f9d69", "#8b5a3c", "#e9eef7", "#c9732f"];
-      // [x along the road, z across it, turn, canopy colour] in market space; stalls face roughly toward the road (turn ~ PI)
-      const Q = -Math.PI / 2;   // facing back down the road toward the camera, each turned a bit differently
-      const stalls: [number, number, number, string][] = [
-        [-105, -3, Q - 0.45, "#c23b3b"], [-75, 5, Q + 0.35, "#2f7d4f"], [-45, -4, Q - 0.15, "#2f7d4f"], [-15, 6, Q + 0.5, "#c23b3b"],
-        [30, -3, Q - 0.4, "#c23b3b"], [60, 5, Q + 0.2, "#2f7d4f"], [90, -4, Q - 0.25, "#2f7d4f"], [120, 4, Q + 0.45, "#c23b3b"],
+      type V = THREE.Vector3;
+      const solid: THREE.BufferGeometry[] = [], lit: THREE.BufferGeometry[] = [], gems: { p: V; c: string; k: number }[] = [];
+      const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+      const cone = (r: number, h: number, x: number, y: number, z: number, c: string, seg = 9) => paint(new THREE.ConeGeometry(r, h, seg).translate(x, y, z), c);
+      const cyl = (rt: number, rb: number, h: number, x: number, y: number, z: number, c: string, seg = 10) => paint(new THREE.CylinderGeometry(rt, rb, h, seg).translate(x, y, z), c);
+      const sph = (r: number, x: number, y: number, z: number, c: string) => paint(new THREE.SphereGeometry(r, 8, 6).translate(x, y, z), c);
+      const slab = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, rx = 0, rz = 0) => paint(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
+      const ring = (r: number, t: number, x: number, y: number, z: number, c: string) => paint(new THREE.TorusGeometry(r, t, 6, 14).translate(x, y, z), c);
+      const wood = "#6b4a33", dark = "#4a3426", snow = "#f6f9ff", goods = ["#d9534f", "#f2c14e", "#4f9d69", "#8b5a3c", "#e9eef7", "#c9732f"];
+      const posts = (P: THREE.BufferGeometry[], w: number, h: number, d = 3) => { for (const px of [-w / 2, w / 2]) for (const pz of [-d, d]) P.push(box(0.5, h, 0.5, px, h / 2, pz, dark)); };
+      const counter = (P: THREE.BufferGeometry[], w: number, z: number, top = "#e9eef7") => P.push(box(w - 0.4, 3.2, 1.6, 0, 1.6, z, wood), box(w, 0.4, 2.0, 0, 3.4, z, top));
+      const wall = (P: THREE.BufferGeometry[], w: number, h: number, z = -3) => P.push(box(w, h, 0.4, 0, h / 2, z, wood));
+      const wreath = (P: THREE.BufferGeometry[], x: number, y: number, z: number) => P.push(ring(0.9, 0.28, x, y, z, "#2f7a4f"), box(0.6, 0.5, 0.2, x, y - 0.9, z + 0.1, "#c23b3b"));
+      const lantern = (L: THREE.BufferGeometry[], x: number, y: number, z: number) => L.push(box(0.9, 1.3, 0.9, x, y, z, "#ffd88a"));
+      type Build = (P: THREE.BufferGeometry[], L: THREE.BufferGeometry[], G: { p: V; c: string; k: number }[], si: number) => V[];
+      const builders: Build[] = [
+        // 0 hot cocoa: gabled red roof, stovepipe, mugs, hanging sign
+        (P, L, G, si) => {
+          wall(P, 10, 7.2); counter(P, 10, 2.2); posts(P, 10, 7.2);
+          P.push(gable(7.6, 2.4, 11, 0, 7.2, 0, "#b8352f"), gable(4.0, 1.5, 11.2, 0, 8.4, 0, snow), box(10.6, 0.9, 0.3, 0, 6.75, 3.75, "#f4efe6"), cyl(0.5, 0.5, 3.2, 3, 10.6, -1.6, "#2a2a33"), cyl(0.6, 0.6, 0.3, 3, 12.3, -1.6, snow));
+          for (let g = 0; g < 7; g++) P.push(cyl(0.45, 0.4, 0.9, -4 + g * 1.3, 4.05, 2.2, g % 2 ? "#f6f9ff" : "#8b5a3c"));
+          P.push(box(3, 1.4, 0.25, 0, 6.2, 3.9, "#5a3a26")); L.push(box(2.4, 0.8, 0.2, 0, 6.2, 4.05, "#ffd88a"));
+          lantern(L, -4, 5.6, 2.8); lantern(L, 4, 5.6, 2.8);
+          return [V3(-5.2, 7.6, 3.3), V3(5.2, 7.6, 3.3), V3(-5.2, 7.6, -3.3), V3(5.2, 7.6, -3.3), V3(0, 11, 0)];
+        },
+        // 1 ornament stall: striped awning, hanging baubles, wreaths
+        (P, L, G, si) => {
+          wall(P, 9, 8); counter(P, 9, 2.2);
+          for (const px of [-4.5, 4.5]) { P.push(box(0.5, 6.4, 0.5, px, 3.2, 3, dark), box(0.5, 8.2, 0.5, px, 4.1, -3, dark)); }
+          for (let i = 0; i < 6; i++) P.push(slab(1.55, 0.3, 7.6, -3.9 + i * 1.56, 7.45, 0, i % 2 ? "#f4efe6" : "#c23b3b", 0.3));
+          P.push(box(9.4, 0.3, 0.3, 0, 6.2, 3.5, snow));
+          for (let i = 0; i < 8; i++) { const x = -4 + i * 1.15, c = BULB_COLS[(i + si) % BULB_COLS.length]; P.push(cyl(0.04, 0.04, 1.2, x, 5.6, 3.3, "#aaaaaa", 4)); G.push({ p: V3(x, 4.7, 3.3), c, k: 1.5 }); }
+          wreath(P, -2.6, 5.6, -2.6); wreath(P, 0, 5.6, -2.6); wreath(P, 2.6, 5.6, -2.6);
+          for (let g = 0; g < 5; g++) P.push(sph(0.45, -3.6 + g * 1.8, 4.1, 2.2, goods[(g + si) % goods.length]));
+          lantern(L, 0, 5.8, 2.9);
+          return [V3(-4.7, 6.3, 3.4), V3(4.7, 6.3, 3.4), V3(-4.7, 8.2, -3.3), V3(4.7, 8.2, -3.3)];
+        },
+        // 2 round kiosk with a cone roof and a gold finial
+        (P, L, G, si) => {
+          P.push(cyl(3.6, 3.6, 3.2, 0, 1.6, 0, wood, 14), cyl(3.9, 3.9, 0.4, 0, 3.4, 0, "#e9eef7", 14));
+          for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; P.push(box(0.45, 7, 0.45, Math.cos(a) * 4.3, 3.5, Math.sin(a) * 4.3, dark)); }
+          P.push(cone(6.2, 3.4, 0, 8.7, 0, "#2f7d4f", 12), cone(2.6, 1.6, 0, 10.5, 0, snow, 12), cyl(5.4, 5.4, 0.5, 0, 7.15, 0, "#f4efe6", 12));
+          for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; P.push(sph(0.5, Math.cos(a) * 2.3, 4.0, Math.sin(a) * 2.3, goods[(i + si) % goods.length])); }
+          L.push(sph(0.7, 0, 12.0, 0, "#ffd24a"));
+          for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.5; L.push(box(0.8, 1.2, 0.8, Math.cos(a) * 4.4, 5.8, Math.sin(a) * 4.4, "#ffd88a")); }
+          return [V3(4.4, 7.2, 0), V3(-4.4, 7.2, 0), V3(0, 7.2, 4.4), V3(0, 7.2, -4.4), V3(0, 12, 0)];
+        },
+        // 3 big hip-roofed gift hall with shelves of presents
+        (P, L, G, si) => {
+          wall(P, 11, 7.6); counter(P, 11, 2.2); posts(P, 11, 7.6);
+          P.push(paint(new THREE.ConeGeometry(8.4, 3.6, 4).rotateY(Math.PI / 4).scale(1, 1, 0.72).translate(0, 9.4, 0), "#2d5f9a"), paint(new THREE.ConeGeometry(4.4, 2.1, 4).rotateY(Math.PI / 4).scale(1, 1, 0.72).translate(0, 10.9, 0), snow));
+          for (let r = 0; r < 2; r++) for (let g = 0; g < 6; g++) { const c = goods[(g + r * 2 + si) % goods.length], w = 1.1 + ((g + r) % 2) * 0.4; P.push(box(w, w, w, -4.2 + g * 1.7, 3.6 + w / 2 + r * 0, 2.2 - r * 0.0, c), box(w + 0.1, 0.18, 0.25, -4.2 + g * 1.7, 3.6 + w, 2.2, "#f2c14e")); }
+          for (let g = 0; g < 5; g++) P.push(box(1.2, 1.2, 1.2, -4 + g * 2, 6.2, -2.6, goods[(g + si + 1) % goods.length]));
+          wreath(P, 0, 5.2, 3.2); lantern(L, -4.6, 5.6, 2.8); lantern(L, 4.6, 5.6, 2.8);
+          return [V3(-5.7, 7.6, 3.3), V3(5.7, 7.6, 3.3), V3(-5.7, 7.6, -3.3), V3(5.7, 7.6, -3.3), V3(0, 11.2, 0)];
+        },
+        // 4 chestnut cart with an umbrella and glowing coals
+        (P, L, G, si) => {
+          P.push(box(6, 2.2, 3.4, 0, 3.0, 0, wood), box(6.4, 0.3, 3.8, 0, 4.25, 0, "#c23b3b"));
+          for (const wx of [-2, 2]) for (const wz of [-1.95, 1.95]) P.push(paint(new THREE.CylinderGeometry(1.6, 1.6, 0.4, 12).rotateX(Math.PI / 2).translate(wx, 1.6, wz), "#2a2a33"), paint(new THREE.CylinderGeometry(0.4, 0.4, 0.5, 8).rotateX(Math.PI / 2).translate(wx, 1.6, wz), "#b08a3c"));
+          P.push(box(2.4, 0.2, 0.2, -4.2, 3.4, 0, dark), box(0.2, 0.2, 1.6, -5.4, 3.4, 0, dark), cyl(0.2, 0.2, 7.2, 0, 7.6, 0, dark, 6));
+          P.push(cone(5.6, 1.9, 0, 11.4, 0, "#c23b3b", 10), cone(2.6, 1.0, 0, 12.7, 0, snow, 10), cyl(1.5, 1.7, 1.3, 1.2, 5.0, 0, "#2a2a33"));
+          L.push(cyl(1.3, 1.3, 0.2, 1.2, 5.7, 0, "#ff7a2a")); for (let g = 0; g < 4; g++) P.push(box(0.9, 1.1, 0.7, -2.2 + g * 0.9, 4.9, 1.0, goods[(g + si) % goods.length]));
+          return [V3(-4.5, 8.6, 0), V3(4.5, 8.6, 0), V3(0, 13, 0)];
+        },
+        // 5 christmas tree lot: fence and little trees
+        (P, L, G, si) => {
+          for (const z of [-3.4, 3.4]) P.push(box(10, 0.3, 0.3, 0, 2.6, z, wood), box(10, 0.3, 0.3, 0, 1.4, z, wood));
+          for (const x of [-5, 5]) P.push(box(0.3, 3.2, 6.8, x, 1.6, 0, wood));
+          for (const x of [-5, 0, 5]) for (const z of [-3.4, 3.4]) P.push(box(0.5, 3.4, 0.5, x, 1.7, z, dark));
+          for (let i = 0; i < 7; i++) { const x = -3.8 + (i % 4) * 2.5, z = i < 4 ? -1.2 : 1.4, k = 0.75 + ((i * 37) % 5) * 0.09; P.push(box(0.6, 1.5, 0.6, x, 0.75, z, "#5a4030"), cone(2.1 * k, 4.2 * k, x, 1.5 + 2.1 * k, z, i % 2 ? "#2f7a4f" : "#276944"), cone(1.2 * k, 2.2 * k, x, 1.5 + 4.2 * k, z, snow)); }
+          P.push(box(0.3, 4.4, 0.3, 5.9, 2.2, 3.2, dark), box(2.6, 1.6, 0.25, 5.9, 4.6, 3.2, "#5a3a26")); L.push(box(2.0, 1.0, 0.2, 5.9, 4.6, 3.35, "#ffd88a"));
+          return [V3(5.9, 5.6, 3.2), V3(-5, 3.4, 3.4), V3(-5, 3.4, -3.4), V3(5, 3.4, -3.4)];
+        },
+        // 6 candy house: pink icing roof, candy-cane posts, jars of sweets
+        (P, L, G, si) => {
+          wall(P, 9, 6.8); counter(P, 9, 2.2, "#f9d9e3"); P.push(box(9, 4.4, 0.4, 0, 5.0, -3, "#f4e4d4"));
+          for (const px of [-4.4, 4.4]) for (let j = 0; j < 4; j++) P.push(cyl(0.3, 0.3, 1.6, px, 0.8 + j * 1.6, 3, j % 2 ? "#f4efe6" : "#d63a4d", 8));
+          for (const px of [-4.4, 4.4]) P.push(box(0.5, 6.4, 0.5, px, 3.2, -3, dark));
+          P.push(gable(7.4, 2.6, 10.6, 0, 6.5, 0, "#e98fab"), gable(4.6, 1.4, 10.8, 0, 7.8, 0, "#fdf4f6"));
+          for (let i = 0; i < 6; i++) P.push(sph(0.5, -4.4 + i * 1.76, 6.65, 3.5, goods[(i + si) % goods.length]));
+          for (let i = 0; i < 6; i++) P.push(cyl(0.65, 0.65, 1.3, -3.7 + i * 1.5, 4.15, 2.2, "#f9e4a8", 8), sph(0.5, -3.7 + i * 1.5, 5.2, 2.2, goods[(i + si + 2) % goods.length]));
+          lantern(L, 0, 5.6, 3.0);
+          return [V3(-4.4, 6.6, 3.2), V3(4.4, 6.6, 3.2), V3(-4.4, 6.6, -3.2), V3(4.4, 6.6, -3.2), V3(0, 9.6, 0)];
+        },
+        // 7 mulled wine: low dark roof with snow, steaming cauldron, barrels and a garland
+        (P, L, G, si) => {
+          wall(P, 10, 6.6); counter(P, 10, 2.2); posts(P, 10, 6.6);
+          P.push(box(11, 0.5, 7.4, 0, 6.9, 0, "#3b3b4a"), box(10.6, 0.7, 7.0, 0, 7.5, 0, snow), box(10.4, 0.5, 0.5, 0, 6.3, 3.7, "#2f7a4f"));
+          for (let i = 0; i < 9; i++) G.push({ p: V3(-4.8 + i * 1.2, 6.0, 3.95), c: i % 2 ? "#d63a4d" : "#ffd24a", k: 1.1 });
+          P.push(cyl(1.9, 1.5, 2.0, -1.6, 4.6, 2.2, "#2a2a33", 12)); L.push(cyl(1.7, 1.7, 0.15, -1.6, 5.65, 2.2, "#ff7a2a", 12));
+          for (let g = 0; g < 5; g++) P.push(cyl(0.4, 0.35, 0.8, 1.2 + g * 0.8, 3.95, 2.2, "#f6f9ff"));
+          for (const [bx, by] of [[-6.3, 1.1], [-6.3, 3.3], [-7.6, 1.1]] as number[][]) P.push(cyl(1.1, 1.1, 2.1, bx, by, 1.4, "#7d5233"), cyl(1.15, 1.15, 0.2, bx, by + 0.6, 1.4, "#3a3a44"));
+          lantern(L, -4.4, 5.4, 3.0); lantern(L, 4.4, 5.4, 3.0);
+          return [V3(-5.5, 7.4, 3.7), V3(5.5, 7.4, 3.7), V3(-5.5, 7.4, -3.7), V3(5.5, 7.4, -3.7)];
+        },
       ];
-      const xf = new THREE.Matrix4(), xfs: THREE.Matrix4[] = [];
-      stalls.forEach(([sx, sz, rot, cc], si) => {
-        const part: THREE.BufferGeometry[] = [], pl: THREE.BufferGeometry[] = [], wood = "#6b4a33";
-        part.push(box(10, 7.2, 0.4, 0, 3.6, -3, wood), box(9.6, 3.2, 1.6, 0, 1.7, 2.2, wood), box(10.2, 0.4, 2.0, 0, 3.4, 2.2, "#e9eef7"));
-        for (const px of [-4.8, 4.8]) for (const pz of [-3, 3]) part.push(box(0.5, 7.2, 0.5, px, 3.6, pz, "#4a3426"));
-        part.push(gable(7.6, 2.4, 11, 0, 7.2, 0, cc), gable(4.0, 1.5, 11.2, 0, 8.4, 0, "#f6f9ff"), box(10.6, 0.9, 0.3, 0, 6.75, 3.75, "#f4efe6"));
-        for (let g = 0; g < 7; g++) part.push(box(0.9 + (g % 3) * 0.3, 0.9 + ((g + si) % 3) * 0.35, 0.9, -4 + g * 1.3, 3.6 + 0.6 + ((g + si) % 3) * 0.17, 2.2, goods[(g + si) % goods.length]));
-        for (const lx of [-3, 3]) pl.push(box(0.9, 1.3, 0.9, lx, 5.9, 2.6, "#ffd88a"));
-        for (const bx of [-7.2, 7.4]) part.push(paint(new THREE.CylinderGeometry(1.2, 1.2, 2.2, 10).translate(bx, 1.1, 3.2), "#7d5233"), paint(new THREE.CylinderGeometry(1.0, 1.0, 0.2, 10).translate(bx, 2.25, 3.2), "#f6f9ff"));
+      // [x along the road, z across it, turn, which booth] — a loose crescent around the tree, opening toward the camera
+      const Q = -Math.PI / 2;
+      const spots: [number, number, number, number][] = [
+        [25, -14, Q - 0.3, 0], [26, -4.5, Q + 0.2, 1], [25, 5, Q - 0.15, 2], [26, 15, Q + 0.35, 3],
+        [8, -17, 0.35, 4], [9, 18, Math.PI - 0.45, 5], [-23, -9, Q - 0.4, 6], [-23, 9, Q + 0.35, 7],
+      ];
+      const xfs: THREE.Matrix4[] = [], anch: V[][] = [], xf = new THREE.Matrix4();
+      spots.forEach(([sx, sz, rot, kind], si) => {
+        const P: THREE.BufferGeometry[] = [], L: THREE.BufferGeometry[] = [], G: { p: V; c: string; k: number }[] = [];
+        const an = builders[kind](P, L, G, si);
         xf.makeRotationY(rot).setPosition(sx, 0, sz); xfs.push(xf.clone());
-        part.forEach((g) => { g.applyMatrix4(xf); solid.push(g); }); pl.forEach((g) => { g.applyMatrix4(xf); lit.push(g); });
-        for (let b2 = 0; b2 < 9; b2++) gems.push({ p: new THREE.Vector3(-5 + b2 * 1.25, 6.55, 3.85).applyMatrix4(xf), c: BULB_COLS[(b2 + si) % BULB_COLS.length], k: 1 });
+        P.forEach((g) => { g.applyMatrix4(xf); solid.push(g); }); L.forEach((g) => { g.applyMatrix4(xf); lit.push(g); });
+        G.forEach((g) => { g.p.applyMatrix4(xf); gems.push(g); }); anch.push(an.map((v) => v.clone().applyMatrix4(xf)));
       });
-      // one decorated tree standing apart from the stalls
-      const tx = 8, tz = -2;
+      // the big tree in the middle
+      const tx = 0, tz = 0;
       solid.push(box(1.8, 3.4, 1.8, tx, 1.7, tz, "#5a4030"));
       for (let j = 0; j < 4; j++) solid.push(cone(6.4 - j * 1.45, 8.2, tx, 4.6 + j * 5.0, tz, j % 2 ? "#2f7a4f" : "#276944"));
       lit.push(box(2.4, 2.4, 0.7, tx, 25.6, tz, "#ffd24a"), box(2.4, 2.4, 0.7, tx, 25.6, tz, "#ffd24a", Math.PI / 4));
       let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
-      for (let o = 0; o < 34; o++) { const j = Math.floor(rr() * 4), u = 0.15 + rr() * 0.6, rad = (6.4 - j * 1.45) * (1 - u) + 0.3, a2 = rr() * 6.283; gems.push({ p: new THREE.Vector3(tx + Math.cos(a2) * rad, 0.5 + j * 5.0 + u * 8.2 + 0.5, tz + Math.sin(a2) * rad), c: BULB_COLS[o % BULB_COLS.length], k: 1.5 }); }
-      // string lights everywhere: swags from stall to stall, to the tree, and a few wild extras
+      for (let o = 0; o < 40; o++) { const j = Math.floor(rr() * 4), u = 0.15 + rr() * 0.6, rad = (6.4 - j * 1.45) * (1 - u) + 0.3, a2 = rr() * 6.283; gems.push({ p: V3(tx + Math.cos(a2) * rad, 0.5 + j * 5.0 + u * 8.2 + 0.5, tz + Math.sin(a2) * rad), c: BULB_COLS[o % BULB_COLS.length], k: 1.5 }); }
+      // thin, tangled string lights between booths and up to the tree
       {
-        const anchors = xfs.map((m) => [new THREE.Vector3(-5.2, 7.4, 3.2).applyMatrix4(m), new THREE.Vector3(5.2, 7.4, 3.2).applyMatrix4(m), new THREE.Vector3(-5.2, 7.4, -3.2).applyMatrix4(m), new THREE.Vector3(5.2, 7.4, -3.2).applyMatrix4(m), new THREE.Vector3(0, 10.2, 0).applyMatrix4(m)]);
-        const treeTop = [new THREE.Vector3(tx, 24, tz), new THREE.Vector3(tx, 17, tz), new THREE.Vector3(tx, 11, tz)];
-        const strands: [THREE.Vector3, THREE.Vector3, number][] = [];
-        const pick = (i: number) => anchors[i][Math.floor(rr() * 5)];
-        for (let i = 0; i < anchors.length; i++) {
-          for (let k = 0; k < 3; k++) { if (i + 1 < anchors.length) strands.push([pick(i), pick(i + 1), 2 + rr() * 4]); }
-          if (i + 2 < anchors.length) { strands.push([pick(i), pick(i + 2), 3 + rr() * 5]); strands.push([pick(i), pick(i + 2), 5 + rr() * 6]); }
-          if (i + 3 < anchors.length) strands.push([pick(i), pick(i + 3), 4 + rr() * 6]);
-          strands.push([pick(i), treeTop[Math.floor(rr() * 3)], 3 + rr() * 6]);
-          strands.push([anchors[i][0], anchors[i][1], 1.5 + rr() * 2]); strands.push([anchors[i][2], anchors[i][3], 1.5 + rr() * 2]);
+        const treeA = [V3(tx, 24, tz), V3(tx, 17, tz), V3(tx, 11, tz)], tmpV = V3(0, 0, 0);
+        const strands: [V, V, number][] = [], rp = (arr: V[]) => arr[Math.floor(rr() * arr.length)];
+        for (let i = 0; i < anch.length; i++) {
+          const order = anch.map((_, j) => j).filter((j) => j !== i).sort((p, q) => spots[i][0] * 0 + Math.hypot(spots[p][0] - spots[i][0], spots[p][1] - spots[i][1]) - Math.hypot(spots[q][0] - spots[i][0], spots[q][1] - spots[i][1]));
+          for (let n = 0; n < 2; n++) strands.push([rp(anch[i]), rp(anch[order[n]]), 2 + rr() * 4]);
+          strands.push([rp(anch[i]), rp(treeA), 3 + rr() * 5]);
+          if (rr() < 0.5) strands.push([rp(anch[i]), rp(anch[order[2]]), 3 + rr() * 5]);
         }
-        for (let k = 0; k < 8; k++) { const a1 = Math.floor(rr() * anchors.length), a2 = Math.floor(rr() * anchors.length); if (a1 !== a2) strands.push([pick(a1), pick(a2), 4 + rr() * 8]); }
-        let nb2 = 0; const tmpV = new THREE.Vector3();
-        strands.forEach(([p0, p1, sag]) => { const L = p0.distanceTo(p1); const n = Math.max(3, Math.floor(L / 1.1)); for (let q = 1; q < n; q++) { const u = q / n; tmpV.lerpVectors(p0, p1, u); tmpV.y -= Math.sin(u * Math.PI) * sag; gems.push({ p: tmpV.clone(), c: BULB_COLS[(nb2++ + Math.floor(rr() * 3)) % BULB_COLS.length], k: 0.95 }); } });
+        let nb2 = 0;
+        strands.forEach(([p0, p1, sag]) => { const L2 = p0.distanceTo(p1), n = Math.max(3, Math.floor(L2 / 1.7)); for (let q = 1; q < n; q++) { const u = q / n; tmpV.lerpVectors(p0, p1, u); tmpV.y -= Math.sin(u * Math.PI) * sag; gems.push({ p: tmpV.clone(), c: BULB_COLS[(nb2++ + Math.floor(rr() * 3)) % BULB_COLS.length], k: 0.55 }); } });
       }
-      const mg = new THREE.Group(); mg.position.copy(at(200, 82)); mg.rotation.y = yaw; sc.add(mg);
+      const mg = new THREE.Group(); mg.position.copy(at(150, 78)); mg.rotation.y = yaw; sc.add(mg);
       const sm = new THREE.Mesh(mergeGeometries(solid)!, lam), lm = new THREE.Mesh(mergeGeometries(lit)!, bas);
       sm.frustumCulled = lm.frustumCulled = false; mg.add(sm, lm); disposables.push(sm.geometry, lm.geometry);
       const gm = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), gems.length), gmM = new THREE.Matrix4();
