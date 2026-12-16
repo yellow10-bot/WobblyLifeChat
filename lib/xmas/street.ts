@@ -372,7 +372,7 @@ export function startStreet(mount: HTMLElement): () => void {
       const ring = (r: number, t: number, x: number, y: number, z: number, c: string) => paint(new THREE.TorusGeometry(r, t, 6, 14).translate(x, y, z), c);
       const wood = "#6b4a33", dark = "#4a3426", snow = "#f6f9ff", goods = ["#d9534f", "#f2c14e", "#4f9d69", "#8b5a3c", "#e9eef7", "#c9732f"];
       const posts = (P: THREE.BufferGeometry[], w: number, h: number, d = 3) => { for (const px of [-w / 2, w / 2]) for (const pz of [-d, d]) P.push(box(0.5, h, 0.5, px, h / 2, pz, dark)); };
-      const counter = (P: THREE.BufferGeometry[], w: number, z: number, top = "#e9eef7") => P.push(box(w - 0.4, 3.2, 1.6, 0, 1.6, z, wood), box(w, 0.4, 2.0, 0, 3.4, z, top));
+      const counter = (P: THREE.BufferGeometry[], w: number, z: number, top = "#e9eef7") => P.push(box(w - 0.4, 3.2, 1.6, 0, 1.6, z, wood), box(w, 0.38, 2.0, 0, 3.39, z, top));
       const wall = (P: THREE.BufferGeometry[], w: number, h: number, z = -3) => P.push(box(w, h, 0.4, 0, h / 2, z, wood));
       const wreath = (P: THREE.BufferGeometry[], x: number, y: number, z: number) => P.push(ring(0.9, 0.28, x, y, z, "#2f7a4f"), box(0.6, 0.5, 0.2, x, y - 0.9, z + 0.1, "#c23b3b"));
       const lantern = (L: THREE.BufferGeometry[], x: number, y: number, z: number) => L.push(box(0.9, 1.3, 0.9, x, y, z, "#ffd88a"));
@@ -411,8 +411,8 @@ export function startStreet(mount: HTMLElement): () => void {
         (P, L, G, si) => {
           wall(P, 11, 7.6); counter(P, 11, 2.2); posts(P, 11, 7.6);
           P.push(paint(new THREE.ConeGeometry(8.4, 3.6, 4).rotateY(Math.PI / 4).scale(1, 1, 0.72).translate(0, 9.4, 0), "#2d5f9a"), paint(new THREE.ConeGeometry(4.4, 2.1, 4).rotateY(Math.PI / 4).scale(1, 1, 0.72).translate(0, 10.9, 0), snow));
-          for (let g = 0; g < 6; g++) { const w = 1.1 + (g % 2) * 0.4, x = -4.2 + g * 1.7; P.push(box(w, w, w, x, 3.6 + w / 2, 2.2, goods[(g + si) % goods.length]), box(w + 0.1, 0.18, 0.25, x, 3.6 + w * 0.5, 2.2, "#f2c14e"), box(0.8, 0.8, 0.8, x, 3.6 + w + 0.4, 2.2, goods[(g + si + 3) % goods.length])); }
-          P.push(box(10.4, 0.3, 1.2, 0, 5.75, -2.4, wood));
+          for (let g = 0; g < 6; g++) { const w = 1.1 + (g % 2) * 0.4, x = -4.2 + g * 1.7; P.push(box(w, w, w, x, 3.6 + w / 2, 2.2, goods[(g + si) % goods.length]), box(w + 0.1, 0.18, 0.25, x, 3.6 + w * 0.5, 2.2, "#f2c14e"), box(0.8, 0.8, 0.8, x, 3.6 + w + 0.42, 2.2, goods[(g + si + 3) % goods.length])); }
+          P.push(box(10.4, 0.3, 1.2, 0, 5.73, -2.4, wood));
           for (let g = 0; g < 5; g++) P.push(box(1.2, 1.2, 1.2, -4 + g * 2, 6.5, -2.4, goods[(g + si + 1) % goods.length]));
           wreath(P, 0, 5.6, 3.5); lantern(L, -4.6, 5.6, 2.8); lantern(L, 4.6, 5.6, 2.8);
           return [V3(-5.7, 7.6, 3.3), V3(5.7, 7.6, 3.3), V3(-5.7, 7.6, -3.3), V3(5.7, 7.6, -3.3), V3(0, 11.2, 0)];
@@ -423,7 +423,7 @@ export function startStreet(mount: HTMLElement): () => void {
           P.push(gable(7.6, 2.4, 11, 0, 7, 0, "#2f6f4f"), gable(4.0, 1.5, 11.2, 0, 8.2, 0, snow), box(10.6, 0.9, 0.3, 0, 6.6, 3.75, "#f4efe6"), cyl(0.5, 0.5, 3.2, -3, 10.4, -1.6, "#2a2a33"), cyl(0.6, 0.6, 0.3, -3, 12.1, -1.6, snow));
           P.push(box(3.2, 1.0, 1.7, -2, 4.1, 2.2, "#2a2a33")); L.push(box(2.8, 0.15, 1.3, -2, 4.65, 2.2, "#ff7a2a"));
           for (let g = 0; g < 4; g++) P.push(slab(1.8, 0.28, 0.28, -2.6 + (g % 2) * 1.2, 4.85, 1.8 + (g >> 1) * 0.7, "#a0522d"));
-          for (let g = 0; g < 4; g++) P.push(box(1.2, 0.5, 0.8, 1.6 + (g % 2) * 1.4, 3.85 + (g >> 1) * 0.5, 2.2, "#d9b48a"));
+          for (let g = 0; g < 4; g++) P.push(box(1.2, 0.5, 0.8, 1.6 + (g % 2) * 1.4, 3.85 + (g >> 1) * 0.53, 2.2, "#d9b48a"));
           P.push(box(2.6, 1.6, 0.2, 3.4, 5.6, -2.6, "#23262f")); L.push(box(2.0, 0.2, 0.15, 3.4, 5.9, -2.45, "#f6f9ff"));
           lantern(L, -4.2, 5.4, 2.8); lantern(L, 4.2, 5.4, 2.8);
           return [V3(-5.2, 7.2, 3.3), V3(5.2, 7.2, 3.3), V3(-5.2, 7.2, -3.3), V3(5.2, 7.2, -3.3), V3(0, 10.8, 0)];
@@ -436,13 +436,13 @@ export function startStreet(mount: HTMLElement): () => void {
           P.push(box(9.4, 0.3, 0.3, 0, 6.2, 3.5, snow));
           for (let i = 0; i < 8; i++) P.push(box(0.7, 2.6 + (i % 3) * 0.5, 0.12, -4 + i * 1.15, 4.7 - (i % 3) * 0.25, 3.3, [ "#c23b3b", "#2f7d4f", "#f4efe6", "#f2c14e"][(i + si) % 4]));
           for (let g = 0; g < 5; g++) P.push(sph(0.6, -3.6 + g * 1.8, 4.2, 2.2, goods[(g + si) % goods.length]));
-          P.push(box(9, 0.3, 1.2, 0, 5.8, -2.4, wood));
+          P.push(box(9, 0.3, 1.2, 0, 5.78, -2.4, wood));
           for (let g = 0; g < 4; g++) P.push(box(1.4, 0.9, 1.0, -3 + g * 2, 6.4, -2.4, goods[(g + si + 2) % goods.length]));
           return [V3(-4.7, 6.3, 3.4), V3(4.7, 6.3, 3.4), V3(-4.7, 8.2, -3.3), V3(4.7, 8.2, -3.3)];
         },
         // 6 candy house: pink icing roof, candy-cane posts, jars of sweets
         (P, L, G, si) => {
-          wall(P, 9, 6.8); counter(P, 9, 2.2, "#f9d9e3"); P.push(box(9, 4.4, 0.4, 0, 5.0, -3, "#f4e4d4"));
+          wall(P, 9, 6.8); counter(P, 9, 2.2, "#f9d9e3"); P.push(box(8.8, 4.4, 0.46, 0, 5.0, -3, "#f4e4d4"));
           for (const px of [-4.4, 4.4]) for (let j = 0; j < 4; j++) P.push(cyl(0.3, 0.3, 1.6, px, 0.8 + j * 1.6, 3, j % 2 ? "#f4efe6" : "#d63a4d", 8));
           for (const px of [-4.4, 4.4]) P.push(box(0.5, 6.4, 0.5, px, 3.2, -3, dark));
           P.push(gable(7.4, 2.6, 10.6, 0, 6.5, 0, "#e98fab"), gable(4.6, 1.4, 10.8, 0, 7.8, 0, "#fdf4f6"));
@@ -730,11 +730,7 @@ export function startStreet(mount: HTMLElement): () => void {
     for (let i = 0; i < 18; i++) { const m = new THREE.SpriteMaterial({ map: glowTex, color: [0xffd24a, 0xff7a7a, 0xfff1d0, 0x9fe0ff][i % 4], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(m); sp.visible = false; sc.add(sp); trail.push(sp); disposables.push(m); }
     const sA = at(430, 340), sB = at(30, -230), pathP = new THREE.Vector3(), pathQ = new THREE.Vector3();
     const pathAt = (u: number, out: THREE.Vector3) => { out.lerpVectors(sA, sB, u); out.y = 82 + 20 * (1 - u) + Math.sin(u * 14) * 4; out.x += Math.sin(u * 9) * 14; out.z += Math.cos(u * 9) * 8; return out; };
-    const santaOk = () => { if (window.__xmasSantaTest) return true; const d = new Date(), y = d.getFullYear(); return [y - 1, y, y + 1].every((yr) => Math.abs((d.getTime() - new Date(yr, 11, 25).getTime()) / 864e5) > 10); };
-    const SANTA_MAX = 5;
-    const santaSeason = () => { const d = new Date(), y = d.getFullYear(); return String(Math.abs(d.getTime() - new Date(y, 11, 25).getTime()) <= Math.abs(d.getTime() - new Date(y + 1, 11, 25).getTime()) && Math.abs(d.getTime() - new Date(y, 11, 25).getTime()) <= Math.abs(d.getTime() - new Date(y - 1, 11, 25).getTime()) ? y : (d.getMonth() < 6 ? y - 1 : y + 1)); };
-    const santaSeen = () => { if (window.__xmasSantaTest) return 0; try { const o = JSON.parse(localStorage.getItem("wlc-santa-v1") || "{}"); return o.season === santaSeason() ? Number(o.n) || 0 : 0; } catch { return 0; } };
-    const santaCount = () => { if (window.__xmasSantaTest) return; try { localStorage.setItem("wlc-santa-v1", JSON.stringify({ season: santaSeason(), n: santaSeen() + 1 })); } catch { /* ignore */ } };
+    const santaOk = () => { if (window.__xmasSantaTest) return true; const d = new Date(), y = d.getFullYear(); return [y - 1, y, y + 1].every((yr) => Math.abs((d.getTime() - new Date(yr, 11, 25).getTime()) / 864e5) > 5); };
     const SLEIGH_PERIOD = 300, SLEIGH_OFFSET = 40, SLEIGH_DUR = 24; let sleighCycle = -2, sleighOn = false;
     const tickSleigh = (t: number, u: number) => {
       pathAt(u, pathP); pathAt(Math.min(1, u + 0.01), pathQ); const vx = pathQ.x - pathP.x, vz = pathQ.z - pathP.z, vy = pathQ.y - pathP.y;
@@ -756,7 +752,7 @@ export function startStreet(mount: HTMLElement): () => void {
       flakes.visible = fo > 0.01; flakeMat.opacity = fo * 0.85;
       if (flakes.visible) { for (let i = 0; i < FLAKES; i++) { const y = ((fy[i] - t * 4.5 + 2000) % 55); fpos[i * 3] = fx[i] + Math.sin(t * 0.8 + fph[i]) * 1.6; fpos[i * 3 + 1] = y; fpos[i * 3 + 2] = fz[i] + Math.cos(t * 0.6 + fph[i]) * 1.2; } flakeGeo.attributes.position.needsUpdate = true; }
       const cyc = t < SLEIGH_OFFSET ? -1 : Math.floor((t - SLEIGH_OFFSET) / SLEIGH_PERIOD);
-      if (cyc !== sleighCycle) { sleighCycle = cyc; sleighOn = cyc >= 0 && santaOk() && curEnv.night > 0.7 && santaSeen() < SANTA_MAX; if (sleighOn) santaCount(); }
+      if (cyc !== sleighCycle) { sleighCycle = cyc; sleighOn = cyc >= 0 && santaOk() && curEnv.night > 0.7; }
       const m = t - SLEIGH_OFFSET - cyc * SLEIGH_PERIOD, sU = sleighOn && cyc >= 0 && m < SLEIGH_DUR ? m / SLEIGH_DUR : -1;
       sleigh.visible = sU >= 0;
       if (sU >= 0) tickSleigh(t, sU); else trail.forEach((sp) => (sp.visible = false));
