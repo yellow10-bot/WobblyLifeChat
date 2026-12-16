@@ -3,9 +3,9 @@
 // Nothing in here adds props: the Wobblys only move their own bodies.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { Wobbly3D, WINTER } from "./wobbly3d";
+import { Wobbly3D, WINTER, SANTA } from "./wobbly3d";
 
-declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmas?: unknown } }
+declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmasSantaTest?: boolean; __xmas?: unknown } }
 
 /** one number for how lively the street is: 1 = the calm default; lower is even stiller */
 export const CALM = 1;
@@ -676,30 +676,86 @@ export function startStreet(mount: HTMLElement): () => void {
     flakeGeo.setAttribute("position", new THREE.BufferAttribute(fpos, 3));
     const flakeMat = new THREE.PointsMaterial({ color: 0xffffff, size: 3, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: false });
     const flakes = new THREE.Points(flakeGeo, flakeMat); flakes.frustumCulled = false; flakes.visible = false; sc.add(flakes); disposables.push(flakeGeo, flakeMat);
-    // Santa's sleigh with three reindeer, flying in from the far end of the street and over the field
-    const sleigh = new THREE.Group();
+    // Santa: a Wobbly in a curvy sleigh pulled by three galloping reindeer. Only at night, not often, and never within 10 days of Christmas.
+    const sleighMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x24160c });
+    const m1 = (gs: THREE.BufferGeometry[], mat: THREE.Material = sleighMat) => { const m = new THREE.Mesh(mergeGeometries(gs)!, mat); disposables.push(m.geometry); return m; };
+    const elp = (rx: number, ry: number, rz: number, x: number, y: number, z: number, c: string, rot = 0) => paint(new THREE.SphereGeometry(1, 14, 10).scale(rx, ry, rz).rotateZ(rot).translate(x, y, z), c);
+    const cap = (r: number, l: number, x: number, y: number, z: number, c: string, rot = 0) => paint(new THREE.CapsuleGeometry(r, l, 4, 10).rotateZ(rot).translate(x, y, z), c);
+    const tube = (pts: number[][], r: number, c: string) => paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]))), 22, r, 6), c);
+    disposables.push(sleighMat);
+    const buildReindeer = (lead: boolean) => {
+      const g = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(), hips: THREE.Group[] = [], knees: THREE.Group[] = [], fur = "#8a5a36", pale = "#d9b48a";
+      g.add(body);
+      body.add(m1([elp(2.0, 1.05, 0.85, 0, 2.6, 0, fur), elp(1.6, 0.6, 0.8, 0.1, 2.15, 0, "#f0e4cf"), elp(0.45, 0.45, 0.45, -2.1, 3.0, 0, "#f6f9ff"), cap(0.5, 1.3, 1.75, 3.45, 0, fur, -0.9), paint(new THREE.TorusGeometry(1, 0.1, 6, 20).rotateY(Math.PI / 2).scale(1, 1.05, 0.85).translate(0.7, 2.6, 0), "#c23b3b"), elp(0.22, 0.22, 0.22, 0.7, 1.5, 0, "#e3b23c")]));
+      const bag: THREE.BufferGeometry[] = [elp(0.9, 0.6, 0.55, 0.5, 0.35, 0, fur, -0.25), elp(0.5, 0.35, 0.38, 1.25, 0.1, 0, pale, -0.35), cap(0.18, 0.5, -0.15, 0.95, 0.5, fur, 0.4), cap(0.18, 0.5, -0.15, 0.95, -0.5, fur, 0.4)];
+      for (const z of [-1, 1]) bag.push(tube([[0, 0.9, z * 0.28], [-0.3, 1.9, z * 0.55], [0.1, 2.8, z * 0.7], [0.6, 3.4, z * 0.55]], 0.09, pale), tube([[-0.25, 1.9, z * 0.55], [0.4, 2.3, z * 0.7]], 0.07, pale), tube([[0, 2.7, z * 0.7], [-0.5, 3.2, z * 0.8]], 0.07, pale));
+      head.add(m1(bag)); head.position.set(2.45, 3.9, 0); body.add(head);
+      if (lead) { const nose = new THREE.Mesh(paint(new THREE.SphereGeometry(0.3, 10, 8).translate(1.7, 0.02, 0), "#ff3b3b"), bas); head.add(nose); disposables.push(nose.geometry); }
+      for (const [x, z] of [[1.1, 0.5], [1.1, -0.5], [-1.1, 0.5], [-1.1, -0.5]] as number[][]) {
+        const hip = new THREE.Group(); hip.position.set(x, 2.1, z); hip.add(m1([cap(0.27, 0.9, 0, -0.7, 0, fur)]));
+        const knee = new THREE.Group(); knee.position.set(0, -1.45, 0); knee.add(m1([cap(0.2, 0.8, 0, -0.55, 0, fur), box(0.5, 0.3, 0.55, 0.05, -1.2, 0, "#2a2a33")])); hip.add(knee); body.add(hip); hips.push(hip); knees.push(knee);
+      }
+      return { g, body, head, hips, knees };
+    };
+    const sleigh = new THREE.Group(), flyer = new THREE.Group(); sleigh.add(flyer);
+    const deer = [0, 1, 2].map((i) => buildReindeer(i === 2));
+    deer.forEach((d, i) => { d.g.position.set(13 + i * 9.5, 0, 0); flyer.add(d.g); });
     {
-      const G: THREE.BufferGeometry[] = [], red = "#c23b3b", gold = "#e3b23c", brown = "#7a5535";
-      G.push(box(6, 1.6, 3, 0, 1.6, 0, red), box(2.2, 2.6, 3, -3.2, 2.1, 0, red), box(7, 0.3, 0.3, 0, 0.5, 1.2, gold), box(7, 0.3, 0.3, 0, 0.5, -1.2, gold), box(0.3, 1.0, 0.3, -2, 1.0, 1.2, gold), box(0.3, 1.0, 0.3, 2, 1.0, 1.2, gold), box(0.3, 1.0, 0.3, -2, 1.0, -1.2, gold), box(0.3, 1.0, 0.3, 2, 1.0, -1.2, gold), box(1.7, 1.9, 1.6, 0.6, 3.4, 0, "#d63a4d"), paint(new THREE.SphereGeometry(0.75, 8, 6).translate(0.6, 4.9, 0), "#f0d2a8"), box(1.4, 0.5, 1.4, 0.6, 5.5, 0, "#d63a4d"), paint(new THREE.SphereGeometry(1.4, 8, 6).translate(2.8, 2.8, 0), "#7a4f2a"));
-      for (let i = 0; i < 3; i++) { const x = 7 + i * 6; G.push(box(3.2, 1.5, 1.2, x, 2.4, 0, brown), box(0.5, 1.4, 0.5, x - 1.2, 1.2, 0.4, brown), box(0.5, 1.4, 0.5, x + 1.2, 1.2, 0.4, brown), box(0.5, 1.4, 0.5, x - 1.2, 1.2, -0.4, brown), box(0.5, 1.4, 0.5, x + 1.2, 1.2, -0.4, brown), box(1.2, 1.1, 1.0, x + 2.0, 3.3, 0, brown), box(0.2, 1.3, 0.2, x + 2.0, 4.5, 0.3, "#d9b48a"), box(0.2, 1.3, 0.2, x + 2.0, 4.5, -0.3, "#d9b48a"), box(6, 0.12, 0.12, x - 3, 2.6, 0, "#5a4030")); }
-      const lt = [paint(new THREE.SphereGeometry(0.35, 6, 5).translate(7 + 2 * 6 + 2.7, 3.3, 0), "#ff3b3b")];
-      const sl = new THREE.Mesh(mergeGeometries(G)!, bas), lm2 = new THREE.Mesh(mergeGeometries(lt)!, bas); sleigh.add(sl, lm2); disposables.push(sl.geometry, lm2.geometry);
+      const sh = new THREE.Shape(); sh.moveTo(-3.6, 3.7); sh.bezierCurveTo(-3.9, 2.6, -3.5, 1.3, -2.4, 1.0); sh.lineTo(2.4, 1.0); sh.bezierCurveTo(4.5, 1.0, 5.1, 2.0, 4.9, 3.2); sh.bezierCurveTo(4.4, 2.7, 3.7, 2.6, 3.0, 2.6); sh.lineTo(-2.2, 2.6); sh.bezierCurveTo(-3.0, 2.6, -3.4, 3.0, -3.6, 3.7);
+      const bodyG = new THREE.ExtrudeGeometry(sh, { depth: 3, bevelEnabled: true, bevelSize: 0.25, bevelThickness: 0.25, bevelSegments: 3, curveSegments: 14 }).translate(0, 0, -1.5);
+      const gs: THREE.BufferGeometry[] = [paint(bodyG, "#c23b3b")];
+      for (const z of [-1.55, 1.55]) gs.push(tube([[-3.8, 0.2, z], [2.4, 0.1, z], [4.6, 0.5, z], [5.3, 1.5, z], [4.9, 2.3, z]], 0.2, "#e3b23c"), box(0.3, 0.8, 0.3, -2, 0.6, z, "#e3b23c"), box(0.3, 0.8, 0.3, 2, 0.6, z, "#e3b23c"), tube([[-3.5, 3.6, z * 0.9], [-3.1, 2.2, z * 0.9], [-2.4, 1.1, z * 0.9]], 0.1, "#e3b23c"));
+      gs.push(box(5.4, 0.35, 2.6, -0.2, 2.5, 0, "#8a2630"), elp(1.2, 1.1, 1.1, -2.7, 3.55, 0, "#8a5a36"), box(1.0, 0.8, 0.9, -2.2, 4.4, 0.4, "#2d5f9a"), box(0.8, 0.7, 0.8, -3.1, 4.5, -0.4, "#2f7d4f"), box(1.1, 0.12, 1.0, -2.2, 4.4, 0.4, "#f2c14e"));
+      for (let i = 0; i < 3; i++) gs.push(tube([[4.6, 2.0 + i * 0.1, 0.0], [8 + i * 4, 2.8, 0.0], [12 + i * 9.5, 2.8, 0]], 0.06, "#5a4030"));
+      const sm2 = m1(gs); flyer.add(sm2);
     }
-    sleigh.scale.setScalar(3); sleigh.visible = false; sc.add(sleigh);
-    const trailTex = glowTex, trail: THREE.Sprite[] = [];
-    for (let i = 0; i < 16; i++) { const m = new THREE.SpriteMaterial({ map: trailTex, color: [0xffd24a, 0xff7a7a, 0xfff1d0, 0x9fe0ff][i % 4], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(m); sp.visible = false; sc.add(sp); trail.push(sp); disposables.push(m); }
-    const sA = at(430, 340), sB = at(30, -230), sV = new THREE.Vector3().subVectors(sB, sA).normalize(); sleigh.rotation.y = -Math.atan2(sV.z, sV.x);
-    const flyAt = (u: number, out: THREE.Vector3) => { out.lerpVectors(sA, sB, u); out.y = 80 + 22 * (1 - u) + Math.sin(u * 9) * 2; return out; };
+    const santa = new Wobbly3D(SANTA);
+    {
+      santa.root.scale.setScalar(0.5); santa.root.rotation.y = Math.PI / 2; santa.root.position.set(0.3, 1.5, 0);
+      santa.legs.forEach((l) => (l.rotation.x = -1.45));
+      const wm = new THREE.MeshLambertMaterial({ color: 0xf6f9ff });
+      const add2 = (geo: THREE.BufferGeometry, par: THREE.Object3D, mat: THREE.Material, x: number, y: number, z: number) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); par.add(m); disposables.push(geo); return m; };
+      add2(new THREE.SphereGeometry(1, 16, 12).scale(2.1, 1.7, 1.25), santa.head, wm, 0, 0.85, 1.75);                    // beard
+      add2(new THREE.SphereGeometry(1, 12, 8).scale(1.2, 0.38, 0.5), santa.head, wm, 0, 1.75, 2.45);                    // moustache
+      add2(new THREE.SphereGeometry(1, 10, 8).scale(0.34, 0.3, 0.3), santa.head, new THREE.MeshLambertMaterial({ color: 0xf2a99a }), 0, 1.95, 2.62);
+      add2(new THREE.TorusGeometry(1, 0.22, 10, 44).rotateX(Math.PI / 2).scale(2.95, 1.3, 2.68), santa.head, wm, 0, 3.0, -0.05);   // white hat trim
+      const blk = new THREE.MeshLambertMaterial({ color: 0x1d1d22 });
+      add2(new THREE.TorusGeometry(1, 0.26, 8, 30).rotateX(Math.PI / 2).scale(2.0, 1.0, 1.78), santa.body, blk, 0, -0.7, 0);       // belt
+      add2(new THREE.BoxGeometry(0.8, 0.8, 0.2), santa.body, new THREE.MeshLambertMaterial({ color: 0xe3b23c }), 0, -0.7, 1.8);
+      disposables.push(wm, blk);
+      flyer.add(santa.root);
+    }
+    sleigh.scale.setScalar(2.3); sleigh.rotation.order = "YZX"; sleigh.visible = false; sc.add(sleigh);
+    const trail: THREE.Sprite[] = [];
+    for (let i = 0; i < 18; i++) { const m = new THREE.SpriteMaterial({ map: glowTex, color: [0xffd24a, 0xff7a7a, 0xfff1d0, 0x9fe0ff][i % 4], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(m); sp.visible = false; sc.add(sp); trail.push(sp); disposables.push(m); }
+    const sA = at(430, 340), sB = at(30, -230), pathP = new THREE.Vector3(), pathQ = new THREE.Vector3();
+    const pathAt = (u: number, out: THREE.Vector3) => { out.lerpVectors(sA, sB, u); out.y = 82 + 20 * (1 - u) + Math.sin(u * 14) * 4; out.x += Math.sin(u * 9) * 14; out.z += Math.cos(u * 9) * 8; return out; };
+    const santaOk = () => { if (window.__xmasSantaTest) return true; const d = new Date(), y = d.getFullYear(); return [y - 1, y, y + 1].every((yr) => Math.abs((d.getTime() - new Date(yr, 11, 25).getTime()) / 864e5) > 10); };
+    const SLEIGH_PERIOD = 300, SLEIGH_OFFSET = 40, SLEIGH_DUR = 24; let sleighCycle = -2, sleighOn = false;
+    const tickSleigh = (t: number, u: number) => {
+      pathAt(u, pathP); pathAt(Math.min(1, u + 0.01), pathQ); const vx = pathQ.x - pathP.x, vz = pathQ.z - pathP.z, vy = pathQ.y - pathP.y;
+      sleigh.position.copy(pathP); sleigh.rotation.y = -Math.atan2(vz, vx); sleigh.rotation.z = Math.atan2(vy, Math.hypot(vx, vz)) * 0.8 + Math.sin(t * 2.2) * 0.04; sleigh.rotation.x = Math.sin(t * 1.6) * 0.07;
+      deer.forEach((d, i) => {
+        const ph = t * 9 + i * 0.9;
+        d.body.position.y = Math.sin(ph * 2) * 0.22; d.body.rotation.z = Math.sin(ph) * 0.05; d.head.rotation.z = Math.sin(ph - 1) * 0.14;
+        d.hips.forEach((h, k) => { const p = ph + (k < 2 ? 0 : Math.PI) + (k % 2 ? 0.55 : 0); h.rotation.z = Math.sin(p) * 0.8; d.knees[k].rotation.z = -Math.max(0, Math.sin(p + 0.5)) * 1.0; });
+      });
+      flyer.position.y = Math.sin(t * 3) * 0.3;
+      santa.arms[1].rotation.z = -2.7 + Math.sin(t * 6) * 0.35; santa.arms[1].rotation.x = 0; santa.arms[0].rotation.x = -0.9; santa.arms[0].rotation.z = 0.1; santa.head.rotation.y = Math.sin(t * 1.3) * 0.4;
+      santa.tail.forEach((s2, i) => (s2.rotation.x = 0.2 + Math.sin(t * 5 + i) * 0.15));
+      const tmp3 = new THREE.Vector3();
+      trail.forEach((sp, i) => { const back = Math.max(0, u - (i + 1) * 0.011); pathAt(back, tmp3); sp.visible = true; sp.position.copy(tmp3); sp.position.y += 1.5 + Math.sin(t * 4 + i) * 1.2; const sz = 13 - i * 0.55 + Math.sin(t * 6 + i * 2) * 1.2; sp.scale.set(sz, sz, 1); (sp.material as THREE.SpriteMaterial).opacity = Math.min(1, u * 10, (1 - u) * 10) * (1 - i / 19) * 0.75; });
+    };
     const updateEvents = (t: number) => {
       const w = evt(t, 40, 9, 8); waveU = w;
       const f = evt(t, 55, 30, 20), fo = f < 0 ? 0 : Math.min(1, f * 8, (1 - f) * 8);
       flakes.visible = fo > 0.01; flakeMat.opacity = fo * 0.85;
       if (flakes.visible) { for (let i = 0; i < FLAKES; i++) { const y = ((fy[i] - t * 4.5 + 2000) % 55); fpos[i * 3] = fx[i] + Math.sin(t * 0.8 + fph[i]) * 1.6; fpos[i * 3 + 1] = y; fpos[i * 3 + 2] = fz[i] + Math.cos(t * 0.6 + fph[i]) * 1.2; } flakeGeo.attributes.position.needsUpdate = true; }
-      const sU = evt(t, 75, 22, 18); sleigh.visible = sU >= 0;
-      if (sU >= 0) {
-        flyAt(sU, sleigh.position); const tmp3 = new THREE.Vector3();
-        trail.forEach((sp, i) => { const back = Math.max(0, sU - (i + 1) * 0.012); sp.visible = true; flyAt(back, tmp3); sp.position.copy(tmp3); sp.position.y += 2; const sz = 14 - i * 0.6; sp.scale.set(sz, sz, 1); (sp.material as THREE.SpriteMaterial).opacity = Math.min(1, sU * 10, (1 - sU) * 10) * (1 - i / 17) * 0.75; });
-      } else trail.forEach((sp) => (sp.visible = false));
+      const cyc = t < SLEIGH_OFFSET ? -1 : Math.floor((t - SLEIGH_OFFSET) / SLEIGH_PERIOD);
+      if (cyc !== sleighCycle) { sleighCycle = cyc; sleighOn = cyc >= 0 && santaOk() && curEnv.night > 0.7; }
+      const m = t - SLEIGH_OFFSET - cyc * SLEIGH_PERIOD, sU = sleighOn && cyc >= 0 && m < SLEIGH_DUR ? m / SLEIGH_DUR : -1;
+      sleigh.visible = sU >= 0;
+      if (sU >= 0) tickSleigh(t, sU); else trail.forEach((sp) => (sp.visible = false));
     };
     const animateFestive = (t: number) => {
       const n = curEnv.night, glow = 0.5 + 0.9 * n;

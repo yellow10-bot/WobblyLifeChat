@@ -20,6 +20,8 @@ export const WINTER: Outfit[] = [
   { motif: "snow", motifC: "#c9302c", holly: true, id: "cream-knit", name: "Cream cable sweater", skin: "yellow", coat: { kind: "knit", color: "#efe2c6" }, pants: "#3b4a6c", boots: "#6b4a32", mittens: "#c9302c", hat: { kind: "beanie", color: "#c9302c", stripe: "#1f6b3f", pom: "#f4f6fa" }, scarf: { color: "#c9302c", stripe: "#e3b23c" } },
 ];
 
+export const SANTA: Outfit = { id: "santa", name: "Santa", skin: "yellow", coat: { kind: "wool", color: "#c0272d" }, pants: "#c0272d", boots: "#1d1d22", mittens: "#f6f9ff", hat: { kind: "beanie", color: "#c0272d", pom: "#f6f9ff" } };
+
 type Piece = { g: THREE.BufferGeometry; c: string; gloss?: boolean };
 const pcs = (): Piece[] => [];
 const X = (g: THREE.BufferGeometry, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, ry = 0) => {
