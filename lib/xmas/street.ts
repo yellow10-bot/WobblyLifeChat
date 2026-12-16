@@ -209,7 +209,7 @@ export function startStreet(mount: HTMLElement): () => void {
     // festive string lights on every house + a puff of smoke from each chimney
     const spots = bulbSpots(), nb = spots.length * houseList;
     const bulbGeo = new THREE.SphereGeometry(0.5, 8, 6);
-    const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d')!; const gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d')!; const gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.3)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.07)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff }), haloMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const haloPos = new Float32Array(nb * 3), haloGeo = new THREE.PlaneGeometry(1, 1);
     const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, nb), halos = new THREE.InstancedMesh(haloGeo, haloMat, nb); halos.renderOrder = 5;
@@ -250,6 +250,42 @@ export function startStreet(mount: HTMLElement): () => void {
         m.compose(new THREE.Vector3(p.x, 1.5 * k, p.z), q, new THREE.Vector3(k, k, k)); trunk.setMatrixAt(i, m);
       }
       [...tiers, trunk].forEach((o) => { o.count = n; o.frustumCulled = false; sc.add(o); disposables.push(o.geometry, o.material as THREE.Material, o); });
+    }
+    // a city of skyscrapers behind the houses, in front of the mountains
+    const winTex = (lit: boolean) => {
+      const c = document.createElement("canvas"); c.width = c.height = 256; const g2 = c.getContext("2d")!;
+      g2.fillStyle = lit ? "#000" : "#ffffff"; g2.fillRect(0, 0, 256, 256);
+      let r = 11; const rn = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 6; x++) {
+        const on = rn() < 0.55; g2.fillStyle = lit ? (on ? (rn() < 0.7 ? "#ffd98a" : "#cfe6ff") : "#000") : (on ? "#8fa6c4" : "#3f5272");
+        g2.fillRect(x * 42.6 + 9, y * 32 + 7, 24, 17);
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+    };
+    const cityTex = winTex(false), cityLit = winTex(true);
+    const cityMat = new THREE.MeshLambertMaterial({ map: cityTex, emissiveMap: cityLit, emissive: 0xffffff, emissiveIntensity: 0.05, vertexColors: true });
+    disposables.push(cityTex, cityLit, cityMat);
+    {
+      const parts: THREE.BufferGeometry[] = [], rnd = (() => { let x = 21; return () => ((x = (x * 16807) % 2147483647) / 2147483647); })();
+      const tints = ["#9fb0c9", "#b7a99a", "#8a9bb5", "#a9b8c2", "#c2b6a6", "#7f93ad", "#b1a3b8"];
+      const place = (w: number, h: number, d: number, t: number, off: number, tint: string, cap = true) => {
+        const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), uv = g.getAttribute("uv"), nr = g.getAttribute("normal");
+        for (let i = 0; i < uv.count; i++) { const side = Math.abs(nr.getY(i)) < 0.5, span = Math.abs(nr.getX(i)) > 0.5 ? d : w; uv.setXY(i, side ? (uv.getX(i) * span) / 22 : 0.015, side ? (uv.getY(i) * h) / 30 : 0.015); }
+        const col = new Float32Array(g.getAttribute("position").count * 3), k = new THREE.Color(tint);
+        for (let i = 0; i < col.length; i += 3) { col[i] = k.r; col[i + 1] = k.g; col[i + 2] = k.b; }
+        g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+        g.rotateY(yaw); const p = at(t, off); g.translate(p.x, h / 2 - 1, p.z); parts.push(g);
+        if (cap) { const c = new THREE.BoxGeometry(w * 1.04, 1.6, d * 1.04).toNonIndexed(), cu = c.getAttribute("uv"); for (let i = 0; i < cu.count; i++) cu.setXY(i, 0.015, 0.015); const cc = new Float32Array(cu.count * 3).fill(1); c.setAttribute("color", new THREE.BufferAttribute(cc, 3)); c.rotateY(yaw); c.translate(p.x, h - 1 + 0.8, p.z); parts.push(c); }
+      };
+      const cnt = low ? 38 : 70;
+      for (let i = 0; i < cnt; i++) {
+        const t = -60 + rnd() * 520, off = -185 - rnd() * 95, mid = Math.exp(-Math.pow((t - 170) / 230, 2));   // tallest toward the middle of the view
+        const h = 40 + rnd() * 45 + mid * rnd() * 95 + (rnd() < 0.1 ? 45 : 0), w = 16 + rnd() * 20, d = 16 + rnd() * 18;
+        place(w, h, d, t, off, tints[Math.floor(rnd() * tints.length)]);
+        if (h > 120 && rnd() < 0.6) { const a = new THREE.BoxGeometry(1.2, 22, 1.2).toNonIndexed(), au = a.getAttribute("uv"); for (let j = 0; j < au.count; j++) au.setXY(j, 0.015, 0.015); a.setAttribute("color", new THREE.BufferAttribute(new Float32Array(au.count * 3).fill(0.35), 3)); a.rotateY(yaw); const p = at(t, off); a.translate(p.x, h + 10, p.z); parts.push(a); }
+      }
+      const merged = mergeGeometries(parts, false)!; parts.forEach((g) => g.dispose());
+      const cityMesh = new THREE.Mesh(merged, cityMat); cityMesh.frustumCulled = false; sc.add(cityMesh); disposables.push(merged);
     }
     // mountains behind the houses
     for (let i = 0; i < 9; i++) { const h = 150 + ((i * 37) % 5) * 22, m = mountain(130 + (i % 3) * 25, h, i * 1.7); const p = at(-120 + i * 105, -420 - (i % 3) * 80); m.position.set(p.x, h / 2 - 2, p.z); sc.add(m); disposables.push(m.geometry, m.material as THREE.Material); }
@@ -372,7 +408,7 @@ export function startStreet(mount: HTMLElement): () => void {
       const n = e.night, d = e.dusk;
       tmp.copy(skyDay).lerp(skyDusk, d * 0.8).lerp(skyNight, n); (sc.background as THREE.Color).copy(tmp);
       tmp2.copy(fogDay).lerp(fogDusk, d * 0.8).lerp(fogNight, n); (sc.fog as THREE.Fog).color.copy(tmp2);
-      groundMat.color.copy(gDay).lerp(gNight, n);
+      groundMat.color.copy(gDay).lerp(gNight, n); cityMat.emissiveIntensity = 0.04 + 0.96 * n;
       hemi.intensity = THREE.MathUtils.lerp(1.9, 0.9, n); hemi.color.set(0xdcebff).lerp(new THREE.Color(0x7d93d6), n); hemi.groundColor.set(0xf3f6ff).lerp(new THREE.Color(0x3a4670), n);
       key.intensity = THREE.MathUtils.lerp(2.6, 0.7, n); key.color.set(0xfff2dd).lerp(new THREE.Color(0xffc79a), d * 0.7).lerp(new THREE.Color(0xa9bcff), n);
       starMat.opacity = Math.max(0, n * 1.2 - 0.2);
@@ -380,7 +416,7 @@ export function startStreet(mount: HTMLElement): () => void {
     applyEnv(envNow());
 
     let time = 0, last = performance.now(), envClock = 0;
-    const smokeTint = new THREE.Color(), cTmp = new THREE.Color(), hq = new THREE.Vector3(), hM = new THREE.Matrix4(), hS = new THREE.Vector3(8, 8, 1);
+    const smokeTint = new THREE.Color(), cTmp = new THREE.Color(), hq = new THREE.Vector3(), hM = new THREE.Matrix4(), hS = new THREE.Vector3(5.5, 5.5, 1);
     let curEnv = envNow();
     const animateFestive = (t: number) => {
       const n = curEnv.night, glow = 0.5 + 0.9 * n;
@@ -388,7 +424,7 @@ export function startStreet(mount: HTMLElement): () => void {
         const tw = 0.6 + 0.4 * Math.sin(t * 2.1 + bulbPh[k]) * Math.sin(t * 0.7 + bulbPh[k] * 2);
         cTmp.copy(bulbBase[k]).multiplyScalar(glow * tw); bulbs.setColorAt(k, cTmp); halos.setColorAt(k, cTmp); hq.set(haloPos[k * 3], haloPos[k * 3 + 1], haloPos[k * 3 + 2]); hM.compose(hq, camera.quaternion, hS); halos.setMatrixAt(k, hM);
       }
-      bulbs.instanceColor!.needsUpdate = true; halos.instanceColor!.needsUpdate = true; halos.instanceMatrix.needsUpdate = true; haloMat.opacity = 0.55 + n * 0.45;
+      bulbs.instanceColor!.needsUpdate = true; halos.instanceColor!.needsUpdate = true; halos.instanceMatrix.needsUpdate = true; haloMat.opacity = 0.3 + n * 0.3;
       smokeTint.set("#b4bccb").lerp(new THREE.Color("#5b6486"), n);
       for (const p of puffs) {
         const u = (((t / p.life + p.ph) % 1) + 1) % 1;
