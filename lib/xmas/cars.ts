@@ -1,9 +1,10 @@
 // Little low-poly cars for the winter street, modelled on the user's reference set: chunky boxy bodies, light-blue glass with the
 // seats showing through, thick black bumpers, dark slatted grilles, square headlights and small grey-hubbed wheels.
-// Cars face +x, up is +y, width runs along z. Seven models: convertible, yellow wagon, blue hatchback, red pickup,
+// Cars face +x, up is +y, width runs along z. Seven models: convertible, yellow hatchback (the user's own 3D model, see yellowCar.ts), blue hatchback, red pickup,
 // purple wagon, teal sedan and a white flatbed truck.
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { buildYellowHatch } from "./yellowCar";
 
 const paint = (g0: THREE.BufferGeometry, c: string) => {
   const g = g0.index ? g0.toNonIndexed() : g0;
@@ -43,6 +44,7 @@ interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number
 const BLACK = "#16171b", GREY = "#8d929c", SEAT = "#59606c", SNOW = "#f6f9ff";
 
 export function buildCar(kind: number): Car {
+  if (kind === 1) return buildYellowHatch();       // the yellow hatchback is the user's own 3D model; the other six are still built by hand below
   const P: THREE.BufferGeometry[] = [], GL: THREE.BufferGeometry[] = [], LT: THREE.BufferGeometry[] = [];
   const glass = "#a8d4ec", ys = 0.7;
   // ---- the seven models
