@@ -15,7 +15,7 @@ export type Hat =
   | { kind: "antlers"; band: string; bell?: string }                   // reindeer antlers on a headband
   | { kind: "flaps"; color: string; stripe?: string; pom?: string };    // knit cap with ear flaps, braids and a pom
 export type Outfit = {
-  motif?: "tree" | "snow" | "star" | "wreath" | "snowman" | "reindeer" | "candy"; motifC?: string; holly?: boolean; id: string; name: string; skin: string; coat: Coat; pants: string; boots: string; mittens: string; hat?: Hat; scarf?: { color: string; stripe?: string };
+  motif?: "tree" | "snow" | "star" | "wreath" | "snowman" | "reindeer" | "candy"; motifC?: string; holly?: boolean; id: string; name: string; skin: string; coat: Coat; pants: string; boots: string; mittens: string; hat?: Hat;
   trim?: string;        // fluffy trim on the hem and cuffs
   belt?: string;        // belt colour (wool coats and parkas)
   tights?: string;      // second colour for candy-striped legs
@@ -23,14 +23,14 @@ export type Outfit = {
 };
 
 export const WINTER: Outfit[] = [
-  { motif: "candy", id: "red-candy", name: "Red puffer, elf hat, candy stripes", skin: "yellow", coat: { kind: "puffer", color: "#d6322e" }, pants: "#f4f6fa", tights: "#d6322e", boots: "#2f6b45", furBoots: true, mittens: "#f4f6fa", hat: { kind: "elf", color: "#2c8a52", trim: "#f4f6fa", bell: "#e3b23c" }, scarf: { color: "#d6322e", stripe: "#f4f6fa" } },
+  { motif: "candy", id: "red-candy", name: "Red puffer, elf hat, candy stripes", skin: "yellow", coat: { kind: "puffer", color: "#d6322e" }, pants: "#f4f6fa", tights: "#d6322e", boots: "#2f6b45", furBoots: true, mittens: "#f4f6fa", hat: { kind: "elf", color: "#2c8a52", trim: "#f4f6fa", bell: "#e3b23c" } },
   { motif: "star", id: "green-parka", name: "Pine parka with a fluffy hem", skin: "yellow", coat: { kind: "parka", color: "#23804a" }, trim: "#f4f6fa", belt: "#d6322e", pants: "#3a3f4a", boots: "#7a4b2c", furBoots: true, mittens: "#d6322e", hat: { kind: "hood", fur: "#f4f6fa" } },
-  { motif: "reindeer", id: "red-knit", name: "Reindeer sweater and ear-flap cap", skin: "yellow", coat: { kind: "knit", color: "#c4303a" }, pants: "#2c8a52", tights: "#d6322e", boots: "#5a3b27", mittens: "#2c8a52", hat: { kind: "flaps", color: "#f2e8d5", stripe: "#2c8a52", pom: "#d6322e" }, scarf: { color: "#2c8a52", stripe: "#f4f6fa" } },
-  { motif: "snowman", id: "green-knit", name: "Snowman sweater, santa hat", skin: "yellow", coat: { kind: "knit", color: "#2c8a52" }, pants: "#3b4a6c", boots: "#3a2a22", furBoots: true, mittens: "#d6322e", hat: { kind: "santa", color: "#d6322e", trim: "#f4f6fa" }, scarf: { color: "#f4f6fa" } },
-  { motif: "wreath", holly: true, id: "snow-puffer", name: "Snow puffer, red earmuffs", skin: "yellow", coat: { kind: "puffer", color: "#eef2f8" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#6b4a32", mittens: "#d6322e", hat: { kind: "earmuffs", color: "#d6322e" }, scarf: { color: "#2c8a52", stripe: "#d6322e" } },
-  { motif: "snow", id: "mint-puffer", name: "Mint puffer, pink bobble hat", skin: "yellow", coat: { kind: "puffer", color: "#46c2a4" }, pants: "#f48ccd", tights: "#f4f6fa", boots: "#f4f6fa", furBoots: true, mittens: "#f48ccd", hat: { kind: "beanie", color: "#f48ccd", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#f48ccd", stripe: "#f4f6fa" } },
-  { motif: "star", id: "wool-plum", name: "Burgundy wool coat, gold belt, gold elf hat", skin: "yellow", coat: { kind: "wool", color: "#9b2848" }, belt: "#e3b23c", pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "elf", color: "#e3b23c", trim: "#f4f6fa", bell: "#d6322e" }, scarf: { color: "#f4f6fa", stripe: "#2c8a52" } },
-  { motif: "tree", id: "blue-knit", name: "Icy blue sweater, tree and bobble hat", skin: "yellow", coat: { kind: "knit", color: "#3f86d6" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#5a3b27", furBoots: true, mittens: "#d6322e", hat: { kind: "beanie", color: "#d6322e", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#e3b23c", stripe: "#d6322e" } },
+  { motif: "reindeer", id: "red-knit", name: "Reindeer sweater and ear-flap cap", skin: "yellow", coat: { kind: "knit", color: "#c4303a" }, pants: "#2c8a52", tights: "#d6322e", boots: "#5a3b27", mittens: "#2c8a52", hat: { kind: "flaps", color: "#f2e8d5", stripe: "#2c8a52", pom: "#d6322e" } },
+  { motif: "snowman", id: "green-knit", name: "Snowman sweater, santa hat", skin: "yellow", coat: { kind: "knit", color: "#2c8a52" }, pants: "#3b4a6c", boots: "#3a2a22", furBoots: true, mittens: "#d6322e", hat: { kind: "santa", color: "#d6322e", trim: "#f4f6fa" } },
+  { motif: "wreath", holly: true, id: "snow-puffer", name: "Snow puffer, red earmuffs", skin: "yellow", coat: { kind: "puffer", color: "#eef2f8" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#6b4a32", mittens: "#d6322e", hat: { kind: "earmuffs", color: "#d6322e" } },
+  { motif: "snow", id: "mint-puffer", name: "Mint puffer, pink bobble hat", skin: "yellow", coat: { kind: "puffer", color: "#46c2a4" }, pants: "#f48ccd", tights: "#f4f6fa", boots: "#f4f6fa", furBoots: true, mittens: "#f48ccd", hat: { kind: "beanie", color: "#f48ccd", stripe: "#f4f6fa", pom: "#f4f6fa" } },
+  { motif: "star", id: "wool-plum", name: "Burgundy wool coat, gold belt, gold elf hat", skin: "yellow", coat: { kind: "wool", color: "#9b2848" }, belt: "#e3b23c", pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "elf", color: "#e3b23c", trim: "#f4f6fa", bell: "#d6322e" } },
+  { motif: "tree", id: "blue-knit", name: "Icy blue sweater, tree and bobble hat", skin: "yellow", coat: { kind: "knit", color: "#3f86d6" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#5a3b27", furBoots: true, mittens: "#d6322e", hat: { kind: "beanie", color: "#d6322e", stripe: "#f4f6fa", pom: "#f4f6fa" } },
 ];
 
 export const SANTA: Outfit = { id: "santa", name: "Santa", skin: "yellow", coat: { kind: "wool", color: "#c0272d" }, trim: "#f6f9ff", belt: "#1d1d22", pants: "#c0272d", boots: "#1d1d22", mittens: "#f6f9ff", hat: { kind: "santa", color: "#c0272d", trim: "#f6f9ff" } };
@@ -120,7 +120,7 @@ export class Wobbly3D {
       if (k === "parka" && tr) add(T, jit(ring(hr * 0.97, hr * 0.86, hemY + 0.14, 0.27), 0.07), tr); else add(T, ring(hr * 0.97, hr * 0.85, hemY + 0.14, 0.26), shade(c, 0.92));
       add(T, X(new THREE.CapsuleGeometry(0.07, 3.3, 4, 8), 0, 0.45, 1.98 * 0.88 + 0.16), "#161a22");
       add(T, ell(0.2, 0.34, 0.12, 0.0, 2.25, 1.98 * 0.88 + 0.2), "#e3b23c", true);
-      if (!o.scarf) add(T, ring(1.3, 1.18, 2.45, 0.4), c);      // chunky rolled collar (the scarf takes its place when there is one)
+      add(T, ring(1.3, 1.18, 2.45, 0.4), c);      // chunky rolled collar
       for (const s2 of [-1, 1]) add(T, ell(0.66, 0.54, 0.22, s2 * 1.1, -0.55, 1.78 * 0.88 + 0.14, s2 * -0.35), shade(c, 0.82));
       if (k === "parka") { add(T, X(new THREE.TorusGeometry(1, 0.13, 8, 40).rotateX(Math.PI / 2), 0, -0.15, 0, 2.12, 1, 1.9), o.belt || "#d9cfb8"); add(T, ell(0.34, 0.3, 0.14, 0, -0.15, 1.9 * 0.88 + 0.28), "#e3b23c", true); }
     } else if (k === "wool") {
@@ -133,7 +133,7 @@ export class Wobbly3D {
       add(T, ell(0.5, 0.42, 0.16, 0, -0.6, 1.86), "#e3b23c", true); add(T, ell(0.26, 0.2, 0.1, 0, -0.6, 1.98), shade(c, 0.7));
       for (const y of [1.2, 0.5]) for (const sx of [-0.42, 0.42]) add(T, ell(0.19, 0.19, 0.12, sx, y, 1.78), "#e3b23c", true);
       for (const s2 of [-1, 1]) add(T, new THREE.SphereGeometry(1, 16, 12).scale(0.52, 0.9, 0.15).rotateZ(s2 * 0.35).translate(s2 * 0.8, 1.5, 1.7), shade(c, 0.85));      // round lapels
-      if (!o.scarf) { if (tr) add(T, jit(ring(1.4, 1.26, 2.45, 0.3), 0.06), tr); else add(T, ring(1.3, 1.16, 2.45, 0.32), shade(c, 0.9)); }
+      if (tr) add(T, jit(ring(1.4, 1.26, 2.45, 0.3), 0.06), tr); else add(T, ring(1.3, 1.16, 2.45, 0.32), shade(c, 0.9));
       for (const s2 of [-1, 1]) add(T, ell(0.62, 0.14, 0.36, s2 * 1.15, -1.05, 1.7), shade(c, 0.8));
     } else {
       // chunky knit: a round belly, thick rolled hem and neck, a cosy band across the chest
@@ -141,7 +141,7 @@ export class Wobbly3D {
       const yoke = c === "#efe2c6" ? "#c9302c" : "#f2e8d5";
       add(T, surf(-1.5, 2.55, tab, 0.88, (y, a2) => 0.09 * Math.sin(a2 * 14) + 0.06 * Math.sin(y * 9), 44, 56), c, false, { c2: yoke, f: (_x, y) => (y > 1.0 && y < 1.22) || (y > 1.5 && y < 1.62) });
       add(T, ring(1.92, 1.7, -1.38, 0.3), shade(c, 0.94));
-      if (!o.scarf) add(T, ring(1.28, 1.16, 2.45, 0.4), c);
+      add(T, ring(1.28, 1.16, 2.45, 0.4), c);
       for (let q = 0; q < 8; q++) { const an = (q / 8) * Math.PI * 2; add(T, ell(0.12, 0.12, 0.12, Math.sin(an) * 2.1, -0.2, Math.cos(an) * 1.85), "#f6f9ff"); }   // little bobbles round the middle
     }
     if (o.motif) {
@@ -250,26 +250,9 @@ export class Wobbly3D {
       add(H, jit(X(fr, 0, hy - 0.05, 0.42, 3.05, 2.95, 1.9), 0.1), h.fur);
     }
     this.head.add(mesh(H));
-    // scarf
-    if (o.scarf) {
-      const S = pcs(), sc = o.scarf, bd = sc.stripe ? { c2: sc.stripe, f: (x: number, y: number, z: number) => Math.floor((Math.atan2(x, z) + Math.PI) / 0.5) % 2 === 0 } : undefined;
-      add(S, X(new THREE.TorusGeometry(1, 0.3, 12, 40).rotateX(Math.PI / 2), 0, 1.95, 0.05, 1.6, 1.55, 1.4), sc.color, false, bd);
-      add(S, X(new THREE.TorusGeometry(1, 0.26, 12, 40).rotateX(Math.PI / 2), 0, 1.55, 0.1, 1.7, 1.4, 1.5), sc.color, false, bd);
-      add(S, ell(0.52, 0.5, 0.46, 1.0, 1.7, 1.2), sc.color);
-      this.body.add(mesh(S));
-      let parent: THREE.Object3D = this.body; const st = sc.stripe;
-      for (let i = 0; i < 3; i++) {
-        const t = new THREE.Group(); t.position.set(i === 0 ? 1.0 : 0, i === 0 ? 1.55 : -1.05, i === 0 ? 1.3 : 0);
-        const P = pcs(), w = 0.78 - i * 0.04;
-        add(P, new THREE.CapsuleGeometry(w / 2, 0.45, 4, 10).translate(0, -0.5, 0).scale(1, 1, 0.32), i % 2 && st ? st : sc.color);
-        if (i === 2) for (let f = 0; f < 3; f++) add(P, ell(0.17, 0.17, 0.17, -0.26 + f * 0.26, -1.15, 0), f % 2 && st ? st : sc.color);
-        t.add(mesh(P)); parent.add(t); parent = t; this.tail.push(t);
-      }
-    }
   }
-  /** simple standing pose; sway lets the scarf tail swing */
+  /** simple standing pose */
   stand(t = 0, arm = 0.14) {
     this.arms[0].rotation.z = arm; this.arms[1].rotation.z = -arm; this.legs.forEach((l) => (l.rotation.x = 0));
-    this.tail.forEach((s, i) => { s.rotation.x = (i === 0 ? -0.13 : -0.03) + Math.sin(t * 1.3 + i) * 0.03; });
   }
 }

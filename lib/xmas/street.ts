@@ -945,7 +945,7 @@ export function startStreet(mount: HTMLElement): () => void {
         const rch = Math.max(0, Math.sin(t * 0.6 + k.seed * 2)); hx = 0.22 + Math.sin(t * 1.1 + k.seed) * 0.06; hy = Math.sin(t * 0.55 + k.seed * 3) * 0.5;
         a1x = -1.15 * rch; a1z = -armBase - 0.25 * rch; if (rch > 0.3) hx = 0.32;
       }
-      w.stand(t + k.seed, armBase);                       // scarf sway; limbs set just below
+      w.stand(t + k.seed, armBase);                       // limbs set just below
       w.legs[0].rotation.x = sw * 0.7 * walkAmt; w.legs[1].rotation.x = swl * 0.7 * walkAmt;
       w.arms[0].rotation.x = a0x; w.arms[0].rotation.z = a0z; w.arms[1].rotation.x = a1x; w.arms[1].rotation.z = a1z;
       w.head.rotation.y = hy; w.head.rotation.x = hx;
@@ -1065,7 +1065,6 @@ export function startStreet(mount: HTMLElement): () => void {
       });
       flyer.position.y = Math.sin(t * 3) * 0.3;
       santa.arms[1].rotation.z = -2.7 + Math.sin(t * 6) * 0.35; santa.arms[1].rotation.x = 0; santa.arms[0].rotation.x = -0.9; santa.arms[0].rotation.z = 0.1; santa.head.rotation.y = Math.sin(t * 1.3) * 0.4;
-      santa.tail.forEach((s2, i) => (s2.rotation.x = 0.2 + Math.sin(t * 5 + i) * 0.15));
     };
     let fallY = 0, lastFlakeT = 0;
     const updateEvents = (t: number) => {
