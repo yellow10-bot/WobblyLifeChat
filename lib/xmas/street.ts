@@ -208,10 +208,12 @@ export function startStreet(mount: HTMLElement): () => void {
     }
     // festive string lights on every house + a puff of smoke from each chimney
     const spots = bulbSpots(), nb = spots.length * houseList;
-    const bulbGeo = new THREE.SphereGeometry(0.5, 8, 6), haloGeo = new THREE.SphereGeometry(1.5, 8, 6);
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff }), haloMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, nb), halos = new THREE.InstancedMesh(haloGeo, haloMat, nb);
-    bulbs.frustumCulled = halos.frustumCulled = false; sc.add(bulbs, halos); disposables.push(bulbGeo, haloGeo, bulbMat, haloMat, bulbs, halos);
+    const bulbGeo = new THREE.SphereGeometry(0.5, 8, 6);
+    const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g2 = c.getContext('2d')!; const gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff }), haloMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const haloPos = new Float32Array(nb * 3), haloGeo = new THREE.PlaneGeometry(1, 1);
+    const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, nb), halos = new THREE.InstancedMesh(haloGeo, haloMat, nb); halos.renderOrder = 5;
+    bulbs.frustumCulled = halos.frustumCulled = false; sc.add(bulbs, halos); disposables.push(bulbGeo, haloGeo, bulbMat, haloMat, glowTex, bulbs);
     const bulbBase: THREE.Color[] = [], bulbPh: number[] = [], mm = new THREE.Matrix4(), hm = new THREE.Matrix4();
     const smokeTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g2 = c.getContext("2d")!; const gr = g2.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,0.95)"); gr.addColorStop(0.5, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     disposables.push(smokeTex);
@@ -221,9 +223,9 @@ export function startStreet(mount: HTMLElement): () => void {
       const hg = sc.children.find((o) => o.userData.house === i)!; hg.updateMatrixWorld(true);
       spots.forEach((p, j) => {
         const k = i * spots.length + j; mm.compose(p.clone().applyMatrix4(hg.matrixWorld), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
-        bulbs.setMatrixAt(k, mm); halos.setMatrixAt(k, mm);
+        bulbs.setMatrixAt(k, mm); halos.setColorAt(k, new THREE.Color(1, 1, 1)); haloPos.set([mm.elements[12], mm.elements[13], mm.elements[14]], k * 3);
         const c = new THREE.Color(BULB_COLS[(j + i) % BULB_COLS.length]); bulbBase.push(c); bulbPh.push(Math.random() * 6.28);
-        bulbs.setColorAt(k, c); halos.setColorAt(k, c);
+        bulbs.setColorAt(k, c);
       });
       const cp = (hg.userData.chimney as THREE.Vector3).clone().applyMatrix4(hg.matrixWorld);
       for (let j = 0; j < PUFFS; j++) {
@@ -378,15 +380,15 @@ export function startStreet(mount: HTMLElement): () => void {
     applyEnv(envNow());
 
     let time = 0, last = performance.now(), envClock = 0;
-    const smokeTint = new THREE.Color(), cTmp = new THREE.Color();
+    const smokeTint = new THREE.Color(), cTmp = new THREE.Color(), hq = new THREE.Vector3(), hM = new THREE.Matrix4(), hS = new THREE.Vector3(8, 8, 1);
     let curEnv = envNow();
     const animateFestive = (t: number) => {
       const n = curEnv.night, glow = 0.5 + 0.9 * n;
       for (let k = 0; k < bulbBase.length; k++) {
         const tw = 0.6 + 0.4 * Math.sin(t * 2.1 + bulbPh[k]) * Math.sin(t * 0.7 + bulbPh[k] * 2);
-        cTmp.copy(bulbBase[k]).multiplyScalar(glow * tw); bulbs.setColorAt(k, cTmp); halos.setColorAt(k, cTmp);
+        cTmp.copy(bulbBase[k]).multiplyScalar(glow * tw); bulbs.setColorAt(k, cTmp); halos.setColorAt(k, cTmp); hq.set(haloPos[k * 3], haloPos[k * 3 + 1], haloPos[k * 3 + 2]); hM.compose(hq, camera.quaternion, hS); halos.setMatrixAt(k, hM);
       }
-      bulbs.instanceColor!.needsUpdate = true; halos.instanceColor!.needsUpdate = true; haloMat.opacity = 0.03 + n * 0.17;
+      bulbs.instanceColor!.needsUpdate = true; halos.instanceColor!.needsUpdate = true; halos.instanceMatrix.needsUpdate = true; haloMat.opacity = 0.55 + n * 0.45;
       smokeTint.set("#b4bccb").lerp(new THREE.Color("#5b6486"), n);
       for (const p of puffs) {
         const u = (((t / p.life + p.ph) % 1) + 1) % 1;
