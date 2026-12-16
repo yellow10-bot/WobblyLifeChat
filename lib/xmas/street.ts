@@ -277,10 +277,10 @@ export function startStreet(mount: HTMLElement): () => void {
         g.rotateY(yaw); const p = at(t, off); g.translate(p.x, h / 2 - 1, p.z); parts.push(g);
         if (cap) { const c = new THREE.BoxGeometry(w * 1.04, 1.6, d * 1.04).toNonIndexed(), cu = c.getAttribute("uv"); for (let i = 0; i < cu.count; i++) cu.setXY(i, 0.015, 0.015); const cc = new Float32Array(cu.count * 3).fill(1); c.setAttribute("color", new THREE.BufferAttribute(cc, 3)); c.rotateY(yaw); c.translate(p.x, h - 1 + 0.8, p.z); parts.push(c); }
       };
-      const cnt = low ? 38 : 70;
+      const cnt = low ? 50 : 90;
       for (let i = 0; i < cnt; i++) {
-        const t = -60 + rnd() * 520, off = -185 - rnd() * 95, mid = Math.exp(-Math.pow((t - 170) / 230, 2));   // tallest toward the middle of the view
-        const h = 40 + rnd() * 45 + mid * rnd() * 95 + (rnd() < 0.1 ? 45 : 0), w = 16 + rnd() * 20, d = 16 + rnd() * 18;
+        const t = 260 + rnd() * 520, off = -230 + rnd() * 190, mid = Math.exp(-Math.pow((t - 520) / 200, 2));   // tallest toward the middle of the view
+        const h = 70 + rnd() * 70 + mid * rnd() * 130 + (rnd() < 0.1 ? 60 : 0), w = 16 + rnd() * 20, d = 16 + rnd() * 18;
         place(w, h, d, t, off, tints[Math.floor(rnd() * tints.length)]);
         if (h > 120 && rnd() < 0.6) { const a = new THREE.BoxGeometry(1.2, 22, 1.2).toNonIndexed(), au = a.getAttribute("uv"); for (let j = 0; j < au.count; j++) au.setXY(j, 0.015, 0.015); a.setAttribute("color", new THREE.BufferAttribute(new Float32Array(au.count * 3).fill(0.35), 3)); a.rotateY(yaw); const p = at(t, off); a.translate(p.x, h + 10, p.z); parts.push(a); }
       }
