@@ -134,7 +134,7 @@ type Slot = { x: number; z: number; face: number; group: number };
 type Mode = "idle" | "walk" | "turn";
 class Walker {
   w: Wobbly3D; x = 0; z = 0; heading = 0; wantHeading = 0; mode: Mode = "idle"; slot = 0; target = 0;
-  clock = 0; until = 0; phase = 0; speed = 0; wave = 0; look = 0; lookT = 0; lookNext = 0; gest = 0; gestNext = 0; mates = 0; seed: number;
+  clock = 0; until = 0; phase = 0; speed = 0; wave = 0; look = 0; lookT = 0; lookNext = 0; gest = 0; gestNext = 0; mates = 0; trips = 0; lookDir = 1; seed: number;
   constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(0.42); }
 }
 
@@ -229,7 +229,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const haloPos = new Float32Array(nb * 3), haloGeo = new THREE.PlaneGeometry(1, 1);
     const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, nb), halos = new THREE.InstancedMesh(haloGeo, haloMat, nb); halos.renderOrder = 5;
     bulbs.frustumCulled = halos.frustumCulled = false; sc.add(bulbs, halos); disposables.push(bulbGeo, haloGeo, bulbMat, haloMat, glowTex, bulbs);
-    const bulbBase: THREE.Color[] = [], bulbPh: number[] = [], mm = new THREE.Matrix4(), hm = new THREE.Matrix4();
+    const bulbT: number[] = [], bulbBase: THREE.Color[] = [], bulbPh: number[] = [], mm = new THREE.Matrix4(), hm = new THREE.Matrix4();
     const smokeTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g2 = c.getContext("2d")!; const gr = g2.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,0.95)"); gr.addColorStop(0.5, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     disposables.push(smokeTex);
     const puffs: { s: THREE.Sprite; x: number; y: number; z: number; ph: number; life: number; wob: number }[] = [];
@@ -239,14 +239,14 @@ export function startStreet(mount: HTMLElement): () => void {
       spots.forEach((p, j) => {
         const k = i * spots.length + j; mm.compose(p.clone().applyMatrix4(hg.matrixWorld), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
         bulbs.setMatrixAt(k, mm); halos.setColorAt(k, new THREE.Color(1, 1, 1)); haloPos.set([mm.elements[12], mm.elements[13], mm.elements[14]], k * 3);
-        const c = new THREE.Color(BULB_COLS[(j + i) % BULB_COLS.length]); bulbBase.push(c); bulbPh.push(Math.random() * 6.28);
-        bulbs.setColorAt(k, c);
+        const c = new THREE.Color(BULB_COLS[(j + i) % BULB_COLS.length]); bulbBase.push(c); bulbPh.push(i * 1.3 + j * 0.5);
+        bulbs.setColorAt(k, c); bulbT.push((mm.elements[12] - X0) * dir.x + (mm.elements[14] - Z0) * dir.z);
       });
       const cp = (hg.userData.chimney as THREE.Vector3).clone().applyMatrix4(hg.matrixWorld);
       for (let j = 0; j < PUFFS; j++) {
         const mat = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0xffffff });
         const sp = new THREE.Sprite(mat); sc.add(sp); disposables.push(mat);
-        puffs.push({ s: sp, x: cp.x, y: cp.y, z: cp.z, ph: (j / PUFFS) + i * 0.137, life: 8 + (i % 3), wob: Math.random() * 6.28 });
+        puffs.push({ s: sp, x: cp.x, y: cp.y, z: cp.z, ph: (j / PUFFS) + i * 0.137, life: 8 + (i % 3), wob: i * 2.1 + j * 0.9 });
       }
     }
     // forest on the far side: thick at the back, thinning toward the road, in clumps
@@ -487,7 +487,9 @@ export function startStreet(mount: HTMLElement): () => void {
       const xfs: THREE.Matrix4[] = [], anch: V[][] = [], xf = new THREE.Matrix4(), qq = new THREE.Quaternion(), upY = V3(0, 1, 0);
       spots.forEach(([sx, sz, rot, kind, sk], si) => {
         const P: THREE.BufferGeometry[] = [], L: THREE.BufferGeometry[] = [], G: { p: V; c: string; k: number }[] = [];
-        const an = builders[kind](P, L, G, si);
+        builders[kind](P, L, G, si);
+        const pxs = si % 2 ? 6.3 : -6.3; P.push(cyl(0.2, 0.26, 15.2, pxs, 7.6, 3.6, "#5a4030", 6)); L.push(sph(0.55, pxs, 15.6, 3.6, "#ffd88a"));
+        const an = [V3(pxs, 15.3, 3.6)];
         xf.compose(V3(sx, 0, sz), qq.setFromAxisAngle(upY, rot), V3(sk, sk, sk)); xfs.push(xf.clone());
         P.forEach((g) => { g.applyMatrix4(xf); solid.push(g); }); L.forEach((g) => { g.applyMatrix4(xf); lit.push(g); });
         G.forEach((g) => { g.p.applyMatrix4(xf); gems.push(g); }); anch.push(an.map((v) => v.clone().applyMatrix4(xf)));
@@ -499,7 +501,7 @@ export function startStreet(mount: HTMLElement): () => void {
         const strands: [V, V, number][] = [], rp = (arr: V[]) => arr[Math.floor(rr() * arr.length)];
         for (let i = 0; i < anch.length; i++) {
           const order = anch.map((_, j) => j).filter((j) => j !== i).sort((p, q) => Math.hypot(spots[p][0] - spots[i][0], spots[p][1] - spots[i][1]) - Math.hypot(spots[q][0] - spots[i][0], spots[q][1] - spots[i][1]));
-          for (let n = 0; n < 2; n++) { const j = order[n]; if (j === undefined) continue; const key = Math.min(i, j) + "-" + Math.max(i, j); if (done.has(key)) continue; done.add(key); if (Math.hypot(spots[j][0] - spots[i][0], spots[j][1] - spots[i][1]) < 26) strands.push([rp(anch[i]), rp(anch[j]), 2 + rr() * 3]); }
+          for (let n = 0; n < 2; n++) { const j = order[n]; if (j === undefined) continue; const key = Math.min(i, j) + "-" + Math.max(i, j); if (done.has(key)) continue; done.add(key); if (Math.hypot(spots[j][0] - spots[i][0], spots[j][1] - spots[i][1]) < 26) strands.push([rp(anch[i]), rp(anch[j]), 1.2 + rr() * 2.2]); }
         }
         let nb2 = 0;
         strands.forEach(([p0, p1, sag]) => { const L2 = p0.distanceTo(p1), n = Math.max(3, Math.floor(L2 / 1.7)); for (let q = 1; q < n; q++) { const u = q / n; tmpV.lerpVectors(p0, p1, u); tmpV.y -= Math.sin(u * Math.PI) * sag; gems.push({ p: tmpV.clone(), c: BULB_COLS[(nb2++ + Math.floor(rr() * 3)) % BULB_COLS.length], k: 0.55 }); } });
@@ -547,11 +549,11 @@ export function startStreet(mount: HTMLElement): () => void {
     const count = low ? 6 : 9;
     const crowd: Walker[] = [];
     const takenSlot = new Set<number>();
-    const freeSlot = (g?: number) => { const c = slots.map((_, i) => i).filter((i) => !takenSlot.has(i) && (g === undefined || slots[i].group === g)); return c.length ? c[Math.floor(Math.random() * c.length)] : -1; };
+    const freeSlot = (g?: number) => { const c = slots.map((_, i) => i).filter((i) => !takenSlot.has(i) && (g === undefined || slots[i].group === g)); return c.length ? c[0] : -1; };
     const rng = (a: number, b: number) => a + Math.random() * (b - a);
     for (let i = 0; i < count; i++) {
       const wk = new Walker(i); const s = freeSlot(Math.floor(i / 2) % GROUPS.length); wk.slot = s; takenSlot.add(s);
-      wk.x = slots[s].x; wk.z = slots[s].z; wk.heading = wk.wantHeading = slots[s].face; wk.until = rng(1, 5); wk.lookNext = rng(3, 9); wk.gestNext = rng(2, 8);
+      wk.x = slots[s].x; wk.z = slots[s].z; wk.heading = wk.wantHeading = slots[s].face; wk.until = 3 + i * 1.6; wk.lookNext = 6 + i * 1.3; wk.gestNext = 4 + i * 0.8;
       wk.w.root.position.set(wk.x, 0, wk.z); sc.add(wk.w.root); crowd.push(wk);
       const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 20), new THREE.MeshBasicMaterial({ color: "#3a4666", transparent: true, opacity: 0.3 })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.12; wk.w.root.add(sh);
       disposables.push(sh.geometry, sh.material as THREE.Material);
@@ -569,10 +571,10 @@ export function startStreet(mount: HTMLElement): () => void {
       // ---- decisions
       if (k.mode === "idle" && k.clock > k.until && moving() < MAX_MOVING && !reduce) {
         // wander to another slot, usually in a neighbouring group so there is somebody to chat with
-        const here = slots[k.slot].group, g = Math.max(0, Math.min(GROUPS.length - 1, here + (Math.random() < 0.5 ? -1 : 1)));
+        const here = slots[k.slot].group, dn = (k.trips + k.i) % 2 ? -1 : 1, g = here + dn >= 0 && here + dn < GROUPS.length ? here + dn : here - dn;
         const s = freeSlot(g) >= 0 ? freeSlot(g) : freeSlot();
         if (s >= 0) { takenSlot.delete(k.slot); takenSlot.add(s); k.target = s; k.mode = "turn"; k.clock = 0; }
-        else k.until = k.clock + rng(2, 5);
+        else k.until = k.clock + 3;
       }
       if (k.mode === "turn") {
         const tg = slots[k.target]; k.wantHeading = Math.atan2(tg.x - k.x, tg.z - k.z);
@@ -580,7 +582,7 @@ export function startStreet(mount: HTMLElement): () => void {
       } else if (k.mode === "walk") {
         const tg = slots[k.target], dx = tg.x - k.x, dz = tg.z - k.z, d = Math.hypot(dx, dz);
         k.wantHeading = Math.atan2(dx, dz);
-        if (d < 0.25) { k.mode = "idle"; k.slot = k.target; k.clock = 0; k.until = rng(5, 13) / CALM; k.wantHeading = tg.face; k.wave = 1; }
+        if (d < 0.25) { k.mode = "idle"; k.slot = k.target; k.clock = 0; k.until = (9 + (k.i % 3) * 2.5) / CALM; k.trips++; k.wantHeading = tg.face; k.wave = 1; }
         else {
           const sp = Math.min(WALK, d * 1.4 + 0.5);
           k.speed += (sp - k.speed) * Math.min(1, dt * 2.2);
@@ -596,8 +598,8 @@ export function startStreet(mount: HTMLElement): () => void {
       if (k.mode === "idle") {
         const sl = slots[k.slot]; k.wantHeading = sl.face;
         const mates = crowd.filter((o) => o !== k && o.mode === "idle" && slots[o.slot].group === sl.group).length;
-        if (k.clock > k.lookNext) { k.lookT = rng(2.5, 4.5); k.lookNext = k.clock + k.lookT + rng(3, 8) / CALM; k.look = Math.random() < 0.5 ? -1 : 1; k.look *= Math.random() < 0.25 ? 0 : 1; }
-        if (mates > 0 && k.clock > k.gestNext) { k.gest = 1.8; k.gestNext = k.clock + rng(2.5, 7) / CALM; }
+        if (k.clock > k.lookNext) { k.lookT = 3.2; k.lookNext = k.clock + k.lookT + 9 / CALM; k.look = k.lookDir; k.lookDir = -k.lookDir; }
+        if (mates > 0 && k.clock > k.gestNext) { k.gest = 1.8; k.gestNext = k.clock + 6 / CALM; }
         k.mates = mates;
       }
       // ---- pose
@@ -663,10 +665,46 @@ export function startStreet(mount: HTMLElement): () => void {
     let time = 0, last = performance.now(), envClock = 0;
     const smokeTint = new THREE.Color(), cTmp = new THREE.Color(), hq = new THREE.Vector3(), hM = new THREE.Matrix4(), hS = new THREE.Vector3(5.5, 5.5, 1);
     let curEnv = envNow();
+    // ---------------- things that happen every so often: a light wave down the street, a snow flurry, Santa's sleigh
+    const evt = (t: number, period: number, offset: number, dur: number) => { if (t < offset) return -1; const m = (t - offset) % period; return m < dur ? m / dur : -1; };
+    let waveU = -1;
+    const waveAmt = (bt: number) => { if (waveU < 0) return 0; const c = -40 + waveU * 330, d = (bt - c) / 22; return Math.exp(-d * d); };
+    // snow flurry
+    const FLAKES = low ? 350 : 800, fx = new Float32Array(FLAKES), fz = new Float32Array(FLAKES), fy = new Float32Array(FLAKES), fph = new Float32Array(FLAKES);
+    const flakeGeo = new THREE.BufferGeometry(), fpos = new Float32Array(FLAKES * 3);
+    { let r2 = 3; const q = () => ((r2 = (r2 * 16807) % 2147483647) / 2147483647); for (let i = 0; i < FLAKES; i++) { const p = at(-40 + q() * 330, 15 + q() * 150); fx[i] = p.x; fz[i] = p.z; fy[i] = q() * 55; fph[i] = q() * 6.28; } }
+    flakeGeo.setAttribute("position", new THREE.BufferAttribute(fpos, 3));
+    const flakeMat = new THREE.PointsMaterial({ color: 0xffffff, size: 3, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: false });
+    const flakes = new THREE.Points(flakeGeo, flakeMat); flakes.frustumCulled = false; flakes.visible = false; sc.add(flakes); disposables.push(flakeGeo, flakeMat);
+    // Santa's sleigh with three reindeer, flying in from the far end of the street and over the field
+    const sleigh = new THREE.Group();
+    {
+      const G: THREE.BufferGeometry[] = [], red = "#c23b3b", gold = "#e3b23c", brown = "#7a5535";
+      G.push(box(6, 1.6, 3, 0, 1.6, 0, red), box(2.2, 2.6, 3, -3.2, 2.1, 0, red), box(7, 0.3, 0.3, 0, 0.5, 1.2, gold), box(7, 0.3, 0.3, 0, 0.5, -1.2, gold), box(0.3, 1.0, 0.3, -2, 1.0, 1.2, gold), box(0.3, 1.0, 0.3, 2, 1.0, 1.2, gold), box(0.3, 1.0, 0.3, -2, 1.0, -1.2, gold), box(0.3, 1.0, 0.3, 2, 1.0, -1.2, gold), box(1.7, 1.9, 1.6, 0.6, 3.4, 0, "#d63a4d"), paint(new THREE.SphereGeometry(0.75, 8, 6).translate(0.6, 4.9, 0), "#f0d2a8"), box(1.4, 0.5, 1.4, 0.6, 5.5, 0, "#d63a4d"), paint(new THREE.SphereGeometry(1.4, 8, 6).translate(2.8, 2.8, 0), "#7a4f2a"));
+      for (let i = 0; i < 3; i++) { const x = 7 + i * 6; G.push(box(3.2, 1.5, 1.2, x, 2.4, 0, brown), box(0.5, 1.4, 0.5, x - 1.2, 1.2, 0.4, brown), box(0.5, 1.4, 0.5, x + 1.2, 1.2, 0.4, brown), box(0.5, 1.4, 0.5, x - 1.2, 1.2, -0.4, brown), box(0.5, 1.4, 0.5, x + 1.2, 1.2, -0.4, brown), box(1.2, 1.1, 1.0, x + 2.0, 3.3, 0, brown), box(0.2, 1.3, 0.2, x + 2.0, 4.5, 0.3, "#d9b48a"), box(0.2, 1.3, 0.2, x + 2.0, 4.5, -0.3, "#d9b48a"), box(6, 0.12, 0.12, x - 3, 2.6, 0, "#5a4030")); }
+      const lt = [paint(new THREE.SphereGeometry(0.35, 6, 5).translate(7 + 2 * 6 + 2.7, 3.3, 0), "#ff3b3b")];
+      const sl = new THREE.Mesh(mergeGeometries(G)!, bas), lm2 = new THREE.Mesh(mergeGeometries(lt)!, bas); sleigh.add(sl, lm2); disposables.push(sl.geometry, lm2.geometry);
+    }
+    sleigh.scale.setScalar(3); sleigh.visible = false; sc.add(sleigh);
+    const trailTex = glowTex, trail: THREE.Sprite[] = [];
+    for (let i = 0; i < 16; i++) { const m = new THREE.SpriteMaterial({ map: trailTex, color: [0xffd24a, 0xff7a7a, 0xfff1d0, 0x9fe0ff][i % 4], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(m); sp.visible = false; sc.add(sp); trail.push(sp); disposables.push(m); }
+    const sA = at(430, 340), sB = at(30, -230), sV = new THREE.Vector3().subVectors(sB, sA).normalize(); sleigh.rotation.y = -Math.atan2(sV.z, sV.x);
+    const flyAt = (u: number, out: THREE.Vector3) => { out.lerpVectors(sA, sB, u); out.y = 80 + 22 * (1 - u) + Math.sin(u * 9) * 2; return out; };
+    const updateEvents = (t: number) => {
+      const w = evt(t, 40, 9, 8); waveU = w;
+      const f = evt(t, 55, 30, 20), fo = f < 0 ? 0 : Math.min(1, f * 8, (1 - f) * 8);
+      flakes.visible = fo > 0.01; flakeMat.opacity = fo * 0.85;
+      if (flakes.visible) { for (let i = 0; i < FLAKES; i++) { const y = ((fy[i] - t * 4.5 + 2000) % 55); fpos[i * 3] = fx[i] + Math.sin(t * 0.8 + fph[i]) * 1.6; fpos[i * 3 + 1] = y; fpos[i * 3 + 2] = fz[i] + Math.cos(t * 0.6 + fph[i]) * 1.2; } flakeGeo.attributes.position.needsUpdate = true; }
+      const sU = evt(t, 75, 22, 18); sleigh.visible = sU >= 0;
+      if (sU >= 0) {
+        flyAt(sU, sleigh.position); const tmp3 = new THREE.Vector3();
+        trail.forEach((sp, i) => { const back = Math.max(0, sU - (i + 1) * 0.012); sp.visible = true; flyAt(back, tmp3); sp.position.copy(tmp3); sp.position.y += 2; const sz = 14 - i * 0.6; sp.scale.set(sz, sz, 1); (sp.material as THREE.SpriteMaterial).opacity = Math.min(1, sU * 10, (1 - sU) * 10) * (1 - i / 17) * 0.75; });
+      } else trail.forEach((sp) => (sp.visible = false));
+    };
     const animateFestive = (t: number) => {
       const n = curEnv.night, glow = 0.5 + 0.9 * n;
       for (let k = 0; k < bulbBase.length; k++) {
-        const tw = 0.6 + 0.4 * Math.sin(t * 2.1 + bulbPh[k]) * Math.sin(t * 0.7 + bulbPh[k] * 2);
+        const tw = 0.62 + 0.38 * Math.sin(t * 2.6 - bulbPh[k]) + 1.2 * waveAmt(bulbT[k]);
         cTmp.copy(bulbBase[k]).multiplyScalar(glow * tw); bulbs.setColorAt(k, cTmp); halos.setColorAt(k, cTmp); hq.set(haloPos[k * 3], haloPos[k * 3 + 1], haloPos[k * 3 + 2]); hM.compose(hq, camera.quaternion, hS); halos.setMatrixAt(k, hM);
       }
       bulbs.instanceColor!.needsUpdate = true; halos.instanceColor!.needsUpdate = true; halos.instanceMatrix.needsUpdate = true; haloMat.opacity = 0.3 + n * 0.3;
@@ -679,7 +717,7 @@ export function startStreet(mount: HTMLElement): () => void {
       }
     };
     const step = (dt: number) => {
-      time += dt; envClock += dt; animateFestive(time);
+      time += dt; envClock += dt; updateEvents(time); animateFestive(time);
       if (envClock > 0.5) { envClock = 0; curEnv = envNow(); applyEnv(curEnv); }
       for (const k of crowd) tickWalker(k, dt, time);
       place(time);

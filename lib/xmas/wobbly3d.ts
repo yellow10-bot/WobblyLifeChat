@@ -7,17 +7,17 @@ export const SKIN: Record<string, string> = { red: "#f4474c", orange: "#f48247",
 
 export type Coat = { kind: "puffer" | "parka" | "wool" | "knit"; color: string };
 export type Hat = { kind: "beanie"; color: string; stripe?: string; pom?: string } | { kind: "earmuffs"; color: string } | { kind: "hood"; fur: string };
-export type Outfit = { id: string; name: string; skin: string; coat: Coat; pants: string; boots: string; mittens: string; hat?: Hat; scarf?: { color: string; stripe?: string } };
+export type Outfit = { motif?: "tree" | "snow" | "star" | "wreath"; motifC?: string; holly?: boolean; id: string; name: string; skin: string; coat: Coat; pants: string; boots: string; mittens: string; hat?: Hat; scarf?: { color: string; stripe?: string } };
 
 export const WINTER: Outfit[] = [
-  { id: "red-candy", name: "Red puffer, candy-cane scarf", skin: "yellow", coat: { kind: "puffer", color: "#c9302c" }, pants: "#2b3445", boots: "#3a2a22", mittens: "#f4f6fa", hat: { kind: "beanie", color: "#1f6b3f", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#c9302c", stripe: "#f4f6fa" } },
-  { id: "green-parka", name: "Pine parka", skin: "yellow", coat: { kind: "parka", color: "#1f6b3f" }, pants: "#3a3f4a", boots: "#5a3b27", mittens: "#c9302c", hat: { kind: "hood", fur: "#f4f6fa" } },
-  { id: "red-knit", name: "Red sweater", skin: "yellow", coat: { kind: "knit", color: "#b92b32" }, pants: "#2b3445", boots: "#5a3b27", mittens: "#1f6b3f", hat: { kind: "beanie", color: "#f4f6fa", stripe: "#c9302c", pom: "#c9302c" }, scarf: { color: "#1f6b3f", stripe: "#f4f6fa" } },
-  { id: "green-knit", name: "Green sweater", skin: "yellow", coat: { kind: "knit", color: "#2c7a4b" }, pants: "#3b4a6c", boots: "#3a2a22", mittens: "#c9302c", hat: { kind: "beanie", color: "#c9302c", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#f4f6fa" } },
-  { id: "snow-puffer", name: "Snow puffer, red earmuffs", skin: "yellow", coat: { kind: "puffer", color: "#eef2f8" }, pants: "#3a3f4a", boots: "#6b4a32", mittens: "#c9302c", hat: { kind: "earmuffs", color: "#c9302c" }, scarf: { color: "#1f6b3f", stripe: "#c9302c" } },
-  { id: "gold-green", name: "Gold-trim green puffer", skin: "yellow", coat: { kind: "puffer", color: "#25623c" }, pants: "#2b3445", boots: "#2b2b33", mittens: "#e3b23c", hat: { kind: "beanie", color: "#e3b23c", stripe: "#25623c", pom: "#f4f6fa" }, scarf: { color: "#c9302c" } },
-  { id: "wool-red", name: "Red wool coat", skin: "yellow", coat: { kind: "wool", color: "#a82430" }, pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "beanie", color: "#1f6b3f", pom: "#f4f6fa" }, scarf: { color: "#f4f6fa", stripe: "#1f6b3f" } },
-  { id: "cream-knit", name: "Cream cable sweater", skin: "yellow", coat: { kind: "knit", color: "#efe2c6" }, pants: "#3b4a6c", boots: "#6b4a32", mittens: "#c9302c", hat: { kind: "beanie", color: "#c9302c", stripe: "#1f6b3f", pom: "#f4f6fa" }, scarf: { color: "#c9302c", stripe: "#e3b23c" } },
+  { motif: "snow", holly: true, id: "red-candy", name: "Red puffer, candy-cane scarf", skin: "yellow", coat: { kind: "puffer", color: "#c9302c" }, pants: "#2b3445", boots: "#3a2a22", mittens: "#f4f6fa", hat: { kind: "beanie", color: "#1f6b3f", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#c9302c", stripe: "#f4f6fa" } },
+  { motif: "star", id: "green-parka", name: "Pine parka", skin: "yellow", coat: { kind: "parka", color: "#1f6b3f" }, pants: "#3a3f4a", boots: "#5a3b27", mittens: "#c9302c", hat: { kind: "hood", fur: "#f4f6fa" } },
+  { motif: "tree", holly: true, id: "red-knit", name: "Red sweater", skin: "yellow", coat: { kind: "knit", color: "#b92b32" }, pants: "#2b3445", boots: "#5a3b27", mittens: "#1f6b3f", hat: { kind: "beanie", color: "#f4f6fa", stripe: "#c9302c", pom: "#c9302c" }, scarf: { color: "#1f6b3f", stripe: "#f4f6fa" } },
+  { motif: "snow", holly: true, id: "green-knit", name: "Green sweater", skin: "yellow", coat: { kind: "knit", color: "#2c7a4b" }, pants: "#3b4a6c", boots: "#3a2a22", mittens: "#c9302c", hat: { kind: "beanie", color: "#c9302c", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#f4f6fa" } },
+  { motif: "wreath", id: "snow-puffer", name: "Snow puffer, red earmuffs", skin: "yellow", coat: { kind: "puffer", color: "#eef2f8" }, pants: "#3a3f4a", boots: "#6b4a32", mittens: "#c9302c", hat: { kind: "earmuffs", color: "#c9302c" }, scarf: { color: "#1f6b3f", stripe: "#c9302c" } },
+  { motif: "star", holly: true, id: "gold-green", name: "Gold-trim green puffer", skin: "yellow", coat: { kind: "puffer", color: "#25623c" }, pants: "#2b3445", boots: "#2b2b33", mittens: "#e3b23c", hat: { kind: "beanie", color: "#e3b23c", stripe: "#25623c", pom: "#f4f6fa" }, scarf: { color: "#c9302c" } },
+  { motif: "wreath", holly: true, id: "wool-red", name: "Red wool coat", skin: "yellow", coat: { kind: "wool", color: "#a82430" }, pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "beanie", color: "#1f6b3f", pom: "#f4f6fa" }, scarf: { color: "#f4f6fa", stripe: "#1f6b3f" } },
+  { motif: "snow", motifC: "#c9302c", holly: true, id: "cream-knit", name: "Cream cable sweater", skin: "yellow", coat: { kind: "knit", color: "#efe2c6" }, pants: "#3b4a6c", boots: "#6b4a32", mittens: "#c9302c", hat: { kind: "beanie", color: "#c9302c", stripe: "#1f6b3f", pom: "#f4f6fa" }, scarf: { color: "#c9302c", stripe: "#e3b23c" } },
 ];
 
 type Piece = { g: THREE.BufferGeometry; c: string; gloss?: boolean };
@@ -102,6 +102,24 @@ export class Wobbly3D {
       add(T, X(new THREE.TorusGeometry(1, 0.16, 8, 40).rotateX(Math.PI / 2), 0, -1.45, 0, 1.95, 1, 1.72), c);
       add(T, surf(2.0, 3.0, [[2, 1.22], [3, 1.12]], 0.9, (y, a) => 0.06 * Math.sin(a * 22)), c);
     }
+    if (o.motif) {
+      const flat = k === "knit", zf = k === "knit" ? 1.8 : k === "wool" ? 1.82 : 2.02, mx = flat ? 0 : -0.95, ms = flat ? 1 : 0.62, my = k === "knit" ? 0.5 : 0.7, wht = o.motifC || "#f6f9ff";
+      const M: [THREE.BufferGeometry, string][] = [];
+      if (o.motif === "tree") {
+        for (const [y, sx, sy, c] of [[1.0, 0.55, 0.7, "#2f7a4f"], [0.45, 0.75, 0.8, "#25683f"], [-0.15, 0.95, 0.9, "#2f7a4f"]] as [number, number, number, string][]) M.push([new THREE.ConeGeometry(1, 1, 3).scale(sx, sy, 0.14).translate(0, y, 0), c]);
+        M.push([new THREE.BoxGeometry(0.3, 0.35, 0.12).translate(0, -0.78, 0), "#5a4030"], [new THREE.SphereGeometry(1, 10, 8).scale(0.17, 0.17, 0.1).translate(0, 1.5, 0.03), "#ffd24a"]);
+        for (const [x, y, c] of [[-0.3, 0.3, "#d63a4d"], [0.3, -0.05, "#ffd24a"], [0, 0.7, "#d63a4d"], [-0.4, -0.4, "#ffd24a"], [0.4, 0.4, "#f6f9ff"]] as [number, number, string][]) M.push([new THREE.SphereGeometry(1, 8, 6).scale(0.1, 0.1, 0.08).translate(x, y, 0.1), c]);
+      } else if (o.motif === "snow") {
+        for (let a = 0; a < 3; a++) M.push([new THREE.BoxGeometry(1.6, 0.14, 0.1).rotateZ((a * Math.PI) / 3), wht]);
+        for (let a = 0; a < 6; a++) { const an = (a * Math.PI) / 3; M.push([new THREE.BoxGeometry(0.4, 0.1, 0.1).rotateZ(an + 0.6).translate(Math.cos(an) * 0.5, Math.sin(an) * 0.5, 0), wht], [new THREE.BoxGeometry(0.4, 0.1, 0.1).rotateZ(an - 0.6).translate(Math.cos(an) * 0.5, Math.sin(an) * 0.5, 0), wht]); }
+      } else if (o.motif === "star") {
+        M.push([new THREE.BoxGeometry(0.95, 0.95, 0.1), "#ffd24a"], [new THREE.BoxGeometry(0.95, 0.95, 0.1).rotateZ(Math.PI / 4), "#ffd24a"], [new THREE.SphereGeometry(1, 10, 8).scale(0.22, 0.22, 0.12).translate(0, 0, 0.05), "#fff1b0"]);
+      } else {
+        M.push([new THREE.TorusGeometry(0.6, 0.19, 8, 22), "#2f7a4f"], [new THREE.BoxGeometry(0.62, 0.22, 0.1).rotateZ(0.5).translate(-0.18, -0.55, 0.1), "#d63a4d"], [new THREE.BoxGeometry(0.62, 0.22, 0.1).rotateZ(-0.5).translate(0.18, -0.55, 0.1), "#d63a4d"], [new THREE.SphereGeometry(1, 8, 6).scale(0.14, 0.14, 0.1).translate(0, -0.52, 0.12), "#b02a3a"]);
+        for (let a = 0; a < 5; a++) M.push([new THREE.SphereGeometry(1, 6, 5).scale(0.08, 0.08, 0.06).translate(Math.cos(a * 1.3) * 0.6, Math.sin(a * 1.3) * 0.6, 0.16), "#d63a4d"]);
+      }
+      for (const [g, c] of M) add(T, g.scale(ms, ms, 1).translate(mx, my, zf), c);
+    }
     this.body.add(mesh(T));
     // arms (+ sleeves + mittens)
     for (const s of [-1, 1]) {
@@ -126,6 +144,10 @@ export class Wobbly3D {
       const dome = new THREE.SphereGeometry(1, 48, 20, 0, Math.PI * 2, 0, 1.2); ribs(dome, 32, 0.022); X(dome, 0, hy + 0.1, -0.05, 3.0, 2.8, 2.72); add(H, dome, h.color, false, st);
       for (const dy of [3.3, 3.62]) add(H, X(new THREE.TorusGeometry(1, 0.17, 10, 44).rotateX(Math.PI / 2), 0, dy, -0.05, 2.9, 1.25, 2.64), h.color, false, h.stripe ? { c2: h.stripe, f: () => false } : undefined);
       add(H, jit(X(new THREE.IcosahedronGeometry(1, 2), 0, hy + 0.1 + 2.8 + 0.3, 0, 0.85, 0.85, 0.85), 0.14), h.pom || h.color);
+      if (o.holly) {
+        for (const s2 of [-1, 1]) add(H, X(new THREE.SphereGeometry(1, 10, 6), s2 * 0.5, 3.46, 2.66, 0.55, 0.2, 0.1, s2 * 0.5), "#2f7a4f");
+        for (const [x, y] of [[-0.12, 3.4], [0.14, 3.42], [0.0, 3.55]] as number[][]) add(H, X(new THREE.SphereGeometry(1, 8, 6), x, y, 2.78, 0.18, 0.18, 0.16), "#d63a4d");
+      }
     } else if (h?.kind === "earmuffs") {
       add(H, X(new THREE.TorusGeometry(1, 0.13, 8, 32, Math.PI), 0, hy + 0.1, 0, 3.0, 3.0, 1), "#3a3a42");
       for (const s of [-1, 1]) add(H, ell(0.6, 1.05, 1.05, s * 3.0, hy + 0.05, 0), h.color);
