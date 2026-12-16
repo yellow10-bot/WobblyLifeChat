@@ -928,12 +928,12 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       // ---- pose
       const walkAmt = Math.min(1, k.speed / WALK), breath = Math.sin(t * 1.6 + k.seed) * 0.5 + 0.5;
-      const sw = Math.sin(k.phase), swl = -sw, armBase = 0.1;
-      let hy = 0, hx = 0, a0x = swl * 0.75 * walkAmt, a0z = armBase, a1x = sw * 0.75 * walkAmt, a1z = -armBase;
+      const sw = Math.sin(k.phase), swl = -sw, armBase = 0.14;
+      let hy = 0, hx = 0, a0x = 0, a0z = armBase, a1x = 0, a1z = -armBase;       // arms hang still at the sides while walking
       if (k.mode === "idle") {
         if (k.mates > 0) { hx = Math.sin(t * 3.2 + k.seed) * 0.1 + Math.max(0, Math.sin(t * 1.4 + k.seed * 3)) * 0.1; hy = Math.sin(t * 1.1 + k.seed * 2) * 0.22; }
         if (k.lookT > 0) { k.lookT -= dt; const e = Math.sin(Math.min(1, Math.max(0, k.lookT / 3.2)) * Math.PI); hy += k.look * 0.7 * e; hx -= (k.look === 0 ? 0.4 : 0.12) * e; }
-        if (k.gest > 0) { k.gest -= dt; const e = Math.sin(Math.min(1, k.gest / 1.8) * Math.PI); a0x = -1.2 * e; a0z = armBase - 0.15 * e + Math.sin(t * 8) * 0.14 * e; }
+        if (k.gest > 0) { k.gest -= dt; const e = Math.sin(Math.min(1, k.gest / 1.8) * Math.PI); a0x = -1.2 * e; a0z = armBase - 0.15 * e; }
       }
       if (k.wave > 0) {   // a friendly wave for a moment after arriving
         k.wave = Math.max(0, k.wave - dt / 2.6);
