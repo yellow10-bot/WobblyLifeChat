@@ -257,7 +257,7 @@ export function startStreet(mount: HTMLElement): () => void {
       let n = 0;
       for (let tries = 0; tries < 40000 && n < N; tries++) {
         const t = -60 + rnd() * 900, f = rnd(), off = 95 + f * 405, edge = Math.min(1, f / 0.22);
-        if (t > 60 && t < 265 && off < 175) continue;   // clearing for the market
+        if (t > 60 && t < 265 && off < 190) continue;   // clearing for the market
         const clump = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 0.021 + off * 0.013) * Math.sin(t * 0.009 - off * 0.02));
         if (rnd() > Math.pow(1 - f, 1.6) * 0.5 * clump * edge * edge + 0.006 * edge) continue;
         const k = 0.8 + rnd() * 0.8, p = at(t, off + (rnd() - 0.5) * 14), i = n++;
@@ -468,18 +468,18 @@ export function startStreet(mount: HTMLElement): () => void {
       const MT = 150, MO = 78;   // market group origin
       const spots: [number, number, number, number, number][] = [];   // local x, local z, turn, booth kind, scale
       {
-        const ACX = 12.9, ACO = 47.8, AR = 56.9, rows: [number, number, number][] = [[82, 58.5, 105.4], [99.4, 58.2, 107.2], [121, 63, 151.3], [141.7, 62.4, 140], [165, 66, 154.6], [184.4, 65.1, 163], [214, 65.1, 141.5], [240.2, 59.4, 134.7]];
+        const SH = 12, ACX = 12.9, ACO = 47.8 + SH, AR = 56.9, rows: [number, number, number][] = [[82, 58.5, 105.4], [99.4, 58.2, 107.2], [121, 63, 151.3], [141.7, 62.4, 140], [165, 66, 154.6], [184.4, 65.1, 163], [214, 65.1, 141.5], [240.2, 59.4, 134.7]];
         const KIND = [0, 5, 2, 7, 4, 1, 6, 3]; let n = 0; const sc2 = (k: number) => 0.92 + ((k * 37) % 7) * 0.03;
         const nArc = 5;
         for (let i = 0; i < nArc; i++) {
-          const th = (6 + (70 * i) / (nArc - 1)) * (Math.PI / 180), t = ACX + AR * Math.cos(th), o = ACO + AR * Math.sin(th), lx = t - MT, lz = o - MO;
+          const th = (6 + (70 * i) / (nArc - 1)) * (Math.PI / 180), t = ACX + AR * Math.cos(th), o = 47.8 + SH + AR * Math.sin(th), lx = t - MT, lz = o - MO;
           spots.push([lx, lz, Math.atan2(ACX - MT - lx, ACO - MO - lz), KIND[(n + Math.floor(n / 8) * 3) % 8], sc2(n)]); n++;
         }
         rows.forEach(([t, o0, o1], r) => {
           const cnt = Math.max(3, Math.round((o1 - o0) / 15) + 1);
           for (let i = 0; i < cnt; i++) {
             if (low && (i + r) % 2) continue;
-            const o = o0 + ((o1 - o0) * i) / (cnt - 1);
+            const o = SH + o0 + ((o1 - o0) * i) / (cnt - 1);
             spots.push([t - MT, o - MO, -Math.PI / 2 + (((n * 13) % 5) - 2) * 0.05, KIND[(n + Math.floor(n / 8) * 3) % 8], sc2(n)]); n++;
           }
         });
@@ -515,7 +515,7 @@ export function startStreet(mount: HTMLElement): () => void {
         const sm = (a0: number, a1: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a0) / (a1 - a0))); return k * k * (3 - 2 * k); };
         for (let y = 0; y < 107; y++) for (let x = 0; x < 300; x++) {
           const t = T0 + (x / 299) * DW, o = O0 + (y / 106) * DO;
-          const v = sm(47, 80, o) * (1 - sm(150, 235, o)) * sm(-110, 0, t) * (1 - sm(250, 420, t));
+          const v = sm(48, 62, o) * (1 - sm(150, 235, o)) * sm(-110, 0, t) * (1 - sm(250, 420, t));
           const k = (y * 300 + x) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = Math.round(255 * v); img.data[k + 3] = 255;
         }
         ag.putImageData(img, 0, 0);
