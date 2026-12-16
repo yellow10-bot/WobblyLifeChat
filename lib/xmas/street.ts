@@ -1,0 +1,369 @@
+// The winter street: a row of houses you can see into, mountains behind, forest at the far side,
+// and a handful of 3D winter Wobblys doing calm things (slow walking, chatting, waving, looking around).
+// Nothing in here adds props: the Wobblys only move their own bodies.
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { Wobbly3D, WINTER } from "./wobbly3d";
+
+declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmas?: unknown } }
+
+/** one number for how lively the street is: 1 = the calm default; lower is even stiller */
+export const CALM = 1;
+
+// ---------------------------------------------------------------- shared helpers
+const lam = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+const bas = new THREE.MeshBasicMaterial({ vertexColors: true });
+const basIn = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+
+const paint = (g0: THREE.BufferGeometry, c: string) => {
+  const g = g0.index ? g0.toNonIndexed() : g0;
+  for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
+  g.clearGroups();
+  const k = new THREE.Color(c), n = g.getAttribute("position").count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3));
+  return g;
+};
+const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, ry = 0) => paint(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z), c);
+function gable(span: number, rise: number, len: number, x: number, y: number, z: number, c: string) {
+  const s = new THREE.Shape(); s.moveTo(-span / 2, 0); s.lineTo(span / 2, 0); s.lineTo(0, rise); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(x - len / 2, y, z); return paint(g, c);
+}
+function snowRoof(len: number, y: number) {
+  const sh = new THREE.Shape(); sh.moveTo(-10.3, 0.2); sh.lineTo(-10.3, 1.45); sh.lineTo(0, 9.55); sh.lineTo(10.3, 1.45); sh.lineTo(10.3, 0.2); sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(-len / 2, y, 0); return paint(g, "#f6f9ff");
+}
+const shadeHex = (c: string, k: number) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
+
+// ---------------------------------------------------------------- the houses
+const W_ = 32, D_ = 20, FH = 8.6, T = 0.8, BASE = 1.0, H_ = BASE + FH * 2;
+const warm = "#f4dcaa", wood = "#b9824f", ceil = "#fbeccb";
+function room(y0: number, h: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(W_ - 2 * T - 0.16, h - 0.16, D_ - 2 * T - 0.16); g.translate(0, y0 + h / 2, 0);
+  const n = g.getAttribute("normal"), p = g.getAttribute("position"), a = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const c = new THREE.Color(n.getY(i) < -0.5 ? wood : n.getY(i) > 0.5 ? ceil : warm); if (Math.abs(n.getZ(i)) > 0.5 && n.getZ(i) < 0) c.multiplyScalar(0.93); a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.deleteAttribute("uv"); return g.toNonIndexed();
+}
+type Op = { x: number; w: number; y: number; h: number };
+function wallBand(L: THREE.BufferGeometry[], y0: number, y1: number, ops: Op[], c: string, fz: number) {
+  const hw = W_ / 2; let x = -hw; const sorted = [...ops].sort((a, b) => a.x - b.x);
+  for (const o of sorted) {
+    const l = o.x - o.w / 2, r = o.x + o.w / 2;
+    if (l > x) L.push(box(l - x, y1 - y0, T, (x + l) / 2, (y0 + y1) / 2, fz, c));
+    if (o.y > y0) L.push(box(o.w, o.y - y0, T, o.x, (y0 + o.y) / 2, fz, c));
+    if (o.y + o.h < y1) L.push(box(o.w, y1 - o.y - o.h, T, o.x, (o.y + o.h + y1) / 2, fz, c));
+    x = r;
+  }
+  if (x < hw) L.push(box(hw - x, y1 - y0, T, (x + hw) / 2, (y0 + y1) / 2, fz, c));
+}
+function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vector3 } {
+  const L: THREE.BufferGeometry[] = [], B: THREE.BufferGeometry[] = [], hw = W_ / 2, hd = D_ / 2, fz = hd - T / 2, trim = "#f4efe4";
+  L.push(box(W_ + 1.2, BASE, D_ + 1.2, 0, BASE / 2, 0, "#4b5160"));
+  const gOps: Op[] = [{ x: -9.5, w: 6, y: BASE + 2.4, h: 5.2 }, { x: 9.5, w: 6, y: BASE + 2.4, h: 5.2 }, { x: 0, w: 4.8, y: BASE, h: 7.4 }];
+  const uOps: Op[] = [-11, 0, 11].map((x) => ({ x, w: 6, y: BASE + FH + 2.2, h: 5.2 }));
+  wallBand(L, BASE, BASE + FH, gOps, wall, fz); wallBand(L, BASE + FH, H_, uOps, wall, fz);
+  for (const sx of [-1, 1]) L.push(box(T, H_ - BASE, D_, sx * (hw - T / 2), (BASE + H_) / 2, 0, wall));
+  L.push(box(W_, H_ - BASE, T, 0, (BASE + H_) / 2, -hd + T / 2, wall));
+  L.push(box(W_ - 2 * T, 0.5, D_ - 2 * T, 0, BASE + FH, 0, "#d8c19a"));
+  L.push(gable(D_ + 3, 9, W_ + 3, 0, H_, 0, "#2c3040"), snowRoof(W_ + 2.4, H_));
+  L.push(box(W_ - 2 * T, 0.3, D_ - 2 * T, 0, H_ - 0.15, 0, ceil));
+  // chimney: brick stack standing proud of the roof on the street side of the ridge, with a snow cap
+  const cx = idx % 2 === 0 ? -9 : 9, cz = 2.2, cy0 = H_ + 2, ctop = H_ + 14.5;
+  L.push(box(4.4, ctop - cy0, 4.4, cx, (cy0 + ctop) / 2, cz, "#8f4a3c"));
+  for (let k = 0; k < 4; k++) L.push(box(4.6, 0.22, 4.6, cx, cy0 + 3 + k * 2.6, cz, "#6e382d"));   // brick courses
+  L.push(box(5.4, 0.8, 5.4, cx, ctop + 0.4, cz, "#4a2c27"), box(5.2, 1.1, 5.2, cx, ctop + 1.25, cz, "#f6f9ff"));
+  L.push(box(2.6, 0.2, 2.6, cx, ctop + 1.85, cz, "#262a34"));                                          // flue opening
+  // rooms behind the windows
+  const RM: THREE.BufferGeometry[] = [room(BASE + 0.1, FH - 0.4), room(BASE + FH + 0.5, FH - 0.9)];
+  const fr = (cx2: number, cy: number, w: number, h: number) => { L.push(box(w + 0.7, 0.4, 0.5, cx2, cy - h / 2 - 0.2, hd + 0.1, trim), box(w + 0.7, 0.4, 0.5, cx2, cy + h / 2 + 0.2, hd + 0.1, trim), box(0.4, h, 0.5, cx2 - w / 2 - 0.2, cy, hd + 0.1, trim), box(0.4, h, 0.5, cx2 + w / 2 + 0.2, cy, hd + 0.1, trim), box(0.25, h, 0.3, cx2, cy, hd - 0.1, trim), box(w, 0.25, 0.3, cx2, cy, hd - 0.1, trim)); };
+  for (const o of gOps.slice(0, 2)) fr(o.x, o.y + o.h / 2, o.w, o.h);
+  for (const o of uOps) fr(o.x, o.y + o.h / 2, o.w, o.h);
+  L.push(box(4.8, 7.4, 0.5, 0, BASE + 3.7, hd - 0.4, "#3a2a22"), box(5.6, 0.5, 0.6, 0, BASE + 7.65, hd + 0.05, trim), box(0.5, 7.9, 0.6, -2.7, BASE + 3.95, hd + 0.05, trim), box(0.5, 7.9, 0.6, 2.7, BASE + 3.95, hd + 0.05, trim));
+  L.push(box(7.5, 0.5, 3.2, 0, BASE + 8.2, hd + 1.4, "#2c3040"), box(0.5, 7.6, 0.5, -3.6, BASE + 4.2, hd + 2.8, trim), box(0.5, 7.6, 0.5, 3.6, BASE + 4.2, hd + 2.8, trim));
+  B.push(box(0.4, 0.4, 0.15, 1.6, BASE + 3.5, hd - 0.1, "#ffd27a"));
+  const lamp = (x: number, y: number, z: number) => { L.push(box(0.2, 3, 0.2, x, y + 1.5, z, "#444")); B.push(box(1.2, 1.3, 1.2, x, y + 3.5, z, "#ffe7a8")); };
+  const tree = (x: number, y: number, z: number) => { for (let k = 0; k < 3; k++) L.push(paint(new THREE.ConeGeometry(2.1 - k * 0.55, 2.2, 8).translate(x, y + 1.6 + k * 1.5, z), "#2f7a4f")); B.push(box(0.35, 0.35, 0.35, x + 0.8, y + 2.4, z + 1, "#ff5a5a"), box(0.35, 0.35, 0.35, x - 0.9, y + 3.6, z + 0.9, "#ffd24a"), box(0.35, 0.35, 0.35, x + 0.3, y + 4.6, z + 0.7, "#5aa8ff")); };
+  const sofa = (x: number, y: number, z: number, c: string) => { L.push(box(7, 1.6, 2.8, x, y + 0.8, z, c), box(7, 2.2, 0.8, x, y + 2.1, z - 1.4, shadeHex(c, 0.85)), box(0.8, 2.2, 2.8, x - 3.6, y + 1.6, z, shadeHex(c, 0.85)), box(0.8, 2.2, 2.8, x + 3.6, y + 1.6, z, shadeHex(c, 0.85))); };
+  const bed = (x: number, y: number, z: number, c: string) => { L.push(box(6.5, 1.3, 8, x, y + 0.65, z, "#8a6a4a"), box(6.1, 0.9, 7.6, x, y + 1.6, z, c), box(5, 0.6, 1.6, x, y + 2.3, z - 3, "#ffffff")); };
+  const shelf = (x: number, y: number, z: number) => { L.push(box(5, 6.5, 1.2, x, y + 3.25, z, "#7a5238")); for (let k = 0; k < 3; k++) L.push(box(4.4, 0.9, 0.9, x, y + 1.2 + k * 1.9, z + 0.2, ["#c63a3a", "#3a6ac6", "#d1a23c"][(k + idx) % 3])); };
+  const g0 = BASE + 0.3, u0 = BASE + FH + 0.7, zf = hd - 5;
+  lamp(-12.5, g0, zf - 1); sofa(-8.5, g0, zf - 2, ["#b5483d", "#3f7a62", "#35568a"][idx % 3]);
+  if (idx % 2 === 0) tree(9.5, g0, zf - 2); else { sofa(9.5, g0, zf - 2, "#d1a23c"); lamp(13, g0, zf - 1); }
+  bed(-11, u0, zf - 2, ["#c9604f", "#4f86c9", "#6fae6f"][idx % 3]); lamp(-5, u0, zf - 1);
+  shelf(0, u0, -hd + 3); lamp(6.5, u0, zf - 1); bed(11, u0, zf - 2, ["#6fae6f", "#c9604f", "#4f86c9"][idx % 3]);
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(mergeGeometries(L)!, lam), new THREE.Mesh(mergeGeometries(B)!, bas), new THREE.Mesh(mergeGeometries(RM)!, basIn));
+  return { g, chimney: new THREE.Vector3(cx, ctop + 1.9, cz) };
+}
+
+function mountain(r: number, h: number, seed: number): THREE.Mesh {
+  const g = new THREE.ConeGeometry(r, h, 7, 6, true); const p = g.getAttribute("position"), col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), k = (y + h / 2) / h, a = Math.atan2(p.getX(i), p.getZ(i));
+    const j = 1 + 0.16 * Math.sin(a * 3 + seed) + 0.1 * Math.sin(y * 0.09 + a * 5 + seed * 2);
+    p.setX(i, p.getX(i) * j); p.setZ(i, p.getZ(i) * j); p.setY(i, y + Math.sin(a * 4 + seed) * h * 0.03 * (1 - k));
+    const c = new THREE.Color(k > 0.55 + 0.06 * Math.sin(a * 5 + seed) ? "#f4f8ff" : k > 0.3 ? "#8b9cbd" : "#6f819f"); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+}
+
+// ---------------------------------------------------------------- street geometry
+const dir = new THREE.Vector3(1, 0, -0.2).normalize(), SP = 42, X0 = -52, Z0 = -30, NH = 10;
+const nrm = new THREE.Vector3(-dir.z, 0, dir.x); if (nrm.z < 0) nrm.negate();
+const yaw = Math.atan2(nrm.x, nrm.z);
+const at = (t: number, off: number) => new THREE.Vector3(X0 + dir.x * t + nrm.x * off, 0, Z0 + dir.z * t + nrm.z * off);
+const WALK_OFF = 24.5;                 // middle of the pavement
+
+// ---------------------------------------------------------------- calm Wobblys
+type Slot = { x: number; z: number; face: number; group: number };
+type Mode = "idle" | "walk" | "turn";
+class Walker {
+  w: Wobbly3D; x = 0; z = 0; heading = 0; wantHeading = 0; mode: Mode = "idle"; slot = 0; target = 0;
+  clock = 0; until = 0; phase = 0; speed = 0; wave = 0; look = 0; lookT = 0; lookNext = 0; gest = 0; gestNext = 0; mates = 0; seed: number;
+  constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(0.42); }
+}
+
+const GROUPS = [42, 84, 126, 168, 210];           // centres along the street, each midway between two lamp posts
+function makeSlots(): Slot[] {
+  const s: Slot[] = [];
+  GROUPS.forEach((t, gi) => {
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + gi * 0.7, c = at(t, WALK_OFF);
+      const x = c.x + Math.cos(a) * 2.7, z = c.z + Math.sin(a) * 1.9;
+      s.push({ x, z, face: Math.atan2(c.x - x, c.z - z), group: gi });
+    }
+  });
+  return s;
+}
+
+// ---------------------------------------------------------------- day and night
+export interface Env { night: number; dusk: number; hour: number }
+function envNow(): Env {
+  const d = new Date();
+  const h = window.__xmasHour ?? d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+  const ramp = (a: number, b: number) => Math.min(1, Math.max(0, (h - a) / (b - a)));
+  const day = h < 12 ? ramp(5.5, 7.5) : 1 - ramp(17, 19);
+  return { night: 1 - day, dusk: day > 0 && day < 1 ? Math.sin(Math.PI * day) ** 2 : 0, hour: h };
+}
+
+/** Starts the winter street inside `mount`. Throws if WebGL isn't available (the caller falls back to the flat scene). */
+export function startStreet(mount: HTMLElement): () => void {
+  const low = window.__xmasLow ?? (window.innerWidth < 700 || (navigator.hardwareConcurrency || 4) <= 2);
+  const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const renderer = new THREE.WebGLRenderer({ antialias: !low, alpha: false, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : 1.5));
+  renderer.domElement.style.cssText = "display:block;width:100%;height:100%";
+  mount.appendChild(renderer.domElement);
+
+  const disposables: { dispose(): void }[] = [];
+  const cleanup: (() => void)[] = [];
+  let raf = 0;
+  const teardown = () => {
+    cancelAnimationFrame(raf); cleanup.forEach((f) => f());
+    disposables.forEach((d) => d.dispose());
+    renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
+  };
+
+  try {
+    const sc = new THREE.Scene();
+    const skyDay = new THREE.Color("#bcd9f2"), skyNight = new THREE.Color("#0b1330"), skyDusk = new THREE.Color("#f0a98a");
+    const fogDay = new THREE.Color("#c4dcf2"), fogNight = new THREE.Color("#121c42"), fogDusk = new THREE.Color("#e8b9a4");
+    const gDay = new THREE.Color("#e6edf8"), gNight = new THREE.Color("#46557f");
+    sc.background = skyDay.clone(); sc.fog = new THREE.Fog(fogDay.clone(), 350, 3200);
+    const hemi = new THREE.HemisphereLight(0xdcebff, 0xf3f6ff, 1.9), key = new THREE.DirectionalLight(0xfff2dd, 2.6);
+    key.position.set(-30, 50, 40); sc.add(hemi, key);
+    const groundMat = new THREE.MeshLambertMaterial({ color: gDay.clone() });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), groundMat); ground.rotation.x = -Math.PI / 2; sc.add(ground);
+    disposables.push(groundMat, ground.geometry);
+
+    // pavement + road, running out to the horizon
+    for (const [w, off, c, y] of [[9, 25, "#cfd8e6", 0.04], [18, 38, "#9aa5ba", 0.05]] as [number, number, string, number][]) {
+      const geo = new THREE.PlaneGeometry(12000, w), mat = new THREE.MeshLambertMaterial({ color: c }), m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2;
+      const g = new THREE.Group(); g.add(m); g.rotation.y = Math.atan2(-dir.z, dir.x); const p = at(3500, off); p.y = y; g.position.copy(p); sc.add(g); disposables.push(geo, mat);
+    }
+    // houses + lamp posts
+    const walls = ["#b5483d", "#3f7a62", "#35568a", "#d1a23c", "#6f5d94"];
+    const lampGeo = mergeGeometries([box(0.6, 11, 0.6, 0, 5.5, 0, "#232733"), box(2.2, 0.5, 2.2, 0, 0.25, 0, "#232733"), box(1.8, 0.5, 1.8, 0, 11.2, 0, "#232733")])!, lampBulb = mergeGeometries([box(1.4, 1.8, 1.4, 0, 10.2, 0, "#ffe2a0")])!;
+    disposables.push(lampGeo, lampBulb);
+    const houseList = low ? NH - 2 : NH;
+    for (let i = 0; i < houseList; i++) {
+      const { g } = house(walls[i % walls.length], i); g.position.copy(at(i * SP, 0)); g.rotation.y = yaw; sc.add(g);
+      g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) disposables.push(m.geometry); });
+      const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.copy(at(i * SP + SP / 2, 28.5)); sc.add(l);
+    }
+    // forest on the far side: thick at the back, thinning toward the road, in clumps
+    {
+      const N = low ? 1800 : 3600, tiers = [0, 1, 2].map((j) => new THREE.InstancedMesh(new THREE.ConeGeometry(5.2 - j * 1.2, 6.5, 8), new THREE.MeshLambertMaterial({ flatShading: true }), N));
+      const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.9, 3, 6), new THREE.MeshLambertMaterial({ color: "#5a4030" }), N);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), rnd = (() => { let x = 7; return () => ((x = (x * 16807) % 2147483647) / 2147483647); })();
+      let n = 0;
+      for (let tries = 0; tries < 40000 && n < N; tries++) {
+        const t = -60 + rnd() * 900, f = rnd(), off = 95 + f * 405, edge = Math.min(1, f / 0.22);
+        const clump = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 0.021 + off * 0.013) * Math.sin(t * 0.009 - off * 0.02));
+        if (rnd() > Math.pow(1 - f, 1.6) * 0.5 * clump * edge * edge + 0.006 * edge) continue;
+        const k = 0.8 + rnd() * 0.8, p = at(t, off + (rnd() - 0.5) * 14), i = n++;
+        const shade = new THREE.Color().setHSL(0.39 + rnd() * 0.03, 0.55, 0.12 + rnd() * 0.09);
+        tiers.forEach((tm, j) => { m.compose(new THREE.Vector3(p.x, (6 + j * 3.6) * k, p.z), q, new THREE.Vector3(k, k, k)); tm.setMatrixAt(i, m); tm.setColorAt(i, shade); });
+        m.compose(new THREE.Vector3(p.x, 1.5 * k, p.z), q, new THREE.Vector3(k, k, k)); trunk.setMatrixAt(i, m);
+      }
+      [...tiers, trunk].forEach((o) => { o.count = n; o.frustumCulled = false; sc.add(o); disposables.push(o.geometry, o.material as THREE.Material, o); });
+    }
+    // mountains behind the houses
+    for (let i = 0; i < 9; i++) { const h = 150 + ((i * 37) % 5) * 22, m = mountain(130 + (i % 3) * 25, h, i * 1.7); const p = at(-120 + i * 105, -420 - (i % 3) * 80); m.position.set(p.x, h / 2 - 2, p.z); sc.add(m); disposables.push(m.geometry, m.material as THREE.Material); }
+    for (let i = 0; i < 7; i++) { const h = 85 + ((i * 53) % 4) * 18, m = mountain(95, h, i * 2.3 + 5); const p = at(-60 + i * 130, -300); m.position.set(p.x, h / 2 - 2, p.z); sc.add(m); disposables.push(m.geometry, m.material as THREE.Material); }
+    // stars for the night
+    const sp: number[] = [];
+    for (let i = 0; i < 400; i++) { const az = (Math.sin(i * 12.9898) * 43758.5453 % 1) * 2.2, el = 0.05 + Math.abs(Math.sin(i * 78.233) * 4375.5 % 1) * 0.55, r = 6000; sp.push(Math.sin(az) * Math.cos(el) * r + 0, Math.sin(el) * r, -Math.cos(az) * Math.cos(el) * r); }
+    const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
+    const stars = new THREE.Points(starGeo, starMat); stars.frustumCulled = false; sc.add(stars); disposables.push(starGeo, starMat);
+
+    // ---------------- Wobblys
+    const slots = makeSlots();
+    const count = low ? 6 : 9;
+    const crowd: Walker[] = [];
+    const takenSlot = new Set<number>();
+    const freeSlot = (g?: number) => { const c = slots.map((_, i) => i).filter((i) => !takenSlot.has(i) && (g === undefined || slots[i].group === g)); return c.length ? c[Math.floor(Math.random() * c.length)] : -1; };
+    const rng = (a: number, b: number) => a + Math.random() * (b - a);
+    for (let i = 0; i < count; i++) {
+      const wk = new Walker(i); const s = freeSlot(Math.floor(i / 2) % GROUPS.length); wk.slot = s; takenSlot.add(s);
+      wk.x = slots[s].x; wk.z = slots[s].z; wk.heading = wk.wantHeading = slots[s].face; wk.until = rng(2, 10); wk.lookNext = rng(3, 9); wk.gestNext = rng(2, 8);
+      wk.w.root.position.set(wk.x, 0, wk.z); sc.add(wk.w.root); crowd.push(wk);
+      const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 20), new THREE.MeshBasicMaterial({ color: "#3a4666", transparent: true, opacity: 0.3 })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.12; wk.w.root.add(sh);
+      disposables.push(sh.geometry, sh.material as THREE.Material);
+      wk.w.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m !== sh) { disposables.push(m.geometry); const mm = m.material; (Array.isArray(mm) ? mm : [mm]).forEach((x) => disposables.push(x)); } });
+    }
+    const baseBodyY = crowd[0].w.body.position.y;
+    const moving = () => crowd.filter((k) => k.mode !== "idle").length;
+    const MAX_MOVING = 2;
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    const WALK = 3.4 * CALM;   // world units per second — a slow stroll
+
+    const tickWalker = (k: Walker, dt: number, t: number) => {
+      k.clock += dt;
+      const w = k.w;
+      // ---- decisions
+      if (k.mode === "idle" && k.clock > k.until && moving() < MAX_MOVING && !reduce) {
+        // wander to another slot, usually in a neighbouring group so there is somebody to chat with
+        const here = slots[k.slot].group, g = Math.max(0, Math.min(GROUPS.length - 1, here + (Math.random() < 0.5 ? -1 : 1)));
+        const s = freeSlot(g) >= 0 ? freeSlot(g) : freeSlot();
+        if (s >= 0) { takenSlot.delete(k.slot); takenSlot.add(s); k.target = s; k.mode = "turn"; k.clock = 0; }
+        else k.until = k.clock + rng(4, 9);
+      }
+      if (k.mode === "turn") {
+        const tg = slots[k.target]; k.wantHeading = Math.atan2(tg.x - k.x, tg.z - k.z);
+        if (Math.abs(wrap(k.wantHeading - k.heading)) < 0.08) { k.mode = "walk"; k.clock = 0; }
+      } else if (k.mode === "walk") {
+        const tg = slots[k.target], dx = tg.x - k.x, dz = tg.z - k.z, d = Math.hypot(dx, dz);
+        k.wantHeading = Math.atan2(dx, dz);
+        if (d < 0.25) { k.mode = "idle"; k.slot = k.target; k.clock = 0; k.until = rng(14, 34) / CALM; k.wantHeading = tg.face; k.wave = 1; }
+        else {
+          const sp = Math.min(WALK, d * 1.4 + 0.5);
+          k.speed += (sp - k.speed) * Math.min(1, dt * 2.2);
+          k.x += (dx / d) * k.speed * dt; k.z += (dz / d) * k.speed * dt;
+          k.phase += k.speed * dt * 1.5;
+        }
+      } else {
+        k.speed += (0 - k.speed) * Math.min(1, dt * 3);
+        if (k.speed < 0.05) k.speed = 0;
+      }
+      k.heading += wrap(k.wantHeading - k.heading) * Math.min(1, dt * (k.mode === "walk" ? 3 : 2.2));
+      // ---- idle chat: turn toward whoever shares the group
+      if (k.mode === "idle") {
+        const sl = slots[k.slot]; k.wantHeading = sl.face;
+        const mates = crowd.filter((o) => o !== k && o.mode === "idle" && slots[o.slot].group === sl.group).length;
+        if (k.clock > k.lookNext) { k.lookT = rng(2.5, 4.5); k.lookNext = k.clock + k.lookT + rng(8, 18) / CALM; k.look = Math.random() < 0.5 ? -1 : 1; k.look *= Math.random() < 0.25 ? 0 : 1; }
+        if (mates > 0 && k.clock > k.gestNext) { k.gest = 1.8; k.gestNext = k.clock + rng(6, 16) / CALM; }
+        k.mates = mates;
+      }
+      // ---- pose
+      const walkAmt = Math.min(1, k.speed / WALK), breath = Math.sin(t * 1.6 + k.seed) * 0.5 + 0.5;
+      const sw = Math.sin(k.phase), swl = -sw, armBase = 0.1;
+      let hy = 0, hx = 0, a0x = swl * 0.45 * walkAmt, a0z = armBase, a1x = sw * 0.45 * walkAmt, a1z = -armBase;
+      if (k.mode === "idle") {
+        if (k.mates > 0) { hx = Math.sin(t * 2.1 + k.seed) * 0.05 + Math.max(0, Math.sin(t * 0.9 + k.seed * 3)) * 0.05; hy = Math.sin(t * 0.7 + k.seed * 2) * 0.12; }
+        if (k.lookT > 0) { k.lookT -= dt; const e = Math.sin(Math.min(1, Math.max(0, k.lookT / 3.2)) * Math.PI); hy += k.look * 0.7 * e; hx -= (k.look === 0 ? 0.4 : 0.12) * e; }
+        if (k.gest > 0) { k.gest -= dt; const e = Math.sin(Math.min(1, k.gest / 1.8) * Math.PI); a0x = -0.9 * e; a0z = armBase - 0.15 * e + Math.sin(t * 6) * 0.06 * e; }
+      }
+      if (k.wave > 0) {   // a friendly wave for a moment after arriving
+        k.wave = Math.max(0, k.wave - dt / 2.6);
+        const up = Math.min(1, k.wave * 6, (1 - k.wave) * 6);
+        a1x = 0; a1z = -armBase + (2.7 + Math.sin(t * 7) * 0.25) * up + armBase * up;
+      }
+      w.stand(t + k.seed, armBase);                       // scarf sway; limbs set just below
+      w.legs[0].rotation.x = sw * 0.5 * walkAmt; w.legs[1].rotation.x = swl * 0.5 * walkAmt;
+      w.arms[0].rotation.x = a0x; w.arms[0].rotation.z = a0z; w.arms[1].rotation.x = a1x; w.arms[1].rotation.z = a1z;
+      w.head.rotation.y = hy; w.head.rotation.x = hx;
+      w.body.position.y = baseBodyY + Math.abs(sw) * 0.22 * walkAmt + breath * 0.06 * (1 - walkAmt);
+      w.body.rotation.z = sw * 0.05 * walkAmt; w.body.rotation.x = 0.04 * walkAmt;
+      w.root.position.set(k.x, 0, k.z); w.root.rotation.y = k.heading;
+    };
+
+    // ---------------- camera
+    const camera = new THREE.PerspectiveCamera(58, 1, 1, 9000);
+    const rig = { off: 92, fov: 58, y: 27, lt: 150, ly: 12, lo: 20, sway: reduce ? 0 : 1 };
+    const sway = { px: 0, py: 0, tx: 0, ty: 0 };
+    const resize = () => {
+      const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight;
+      renderer.setSize(w, h, false); camera.aspect = w / h;
+      const a = camera.aspect, k = THREE.MathUtils.clamp((1.3 - a) / 0.8, 0, 1);    // 0 = wide screen, 1 = tall phone
+      const L = THREE.MathUtils.lerp; rig.fov = L(58, 66, k); rig.off = L(92, 56, k); rig.y = L(27, 19, k); rig.lt = L(150, 70, k); rig.ly = L(12, 9, k); rig.lo = L(20, 26, k); rig.sway = reduce ? 0 : THREE.MathUtils.lerp(1, 0.4, k);
+      camera.fov = rig.fov; camera.updateProjectionMatrix();
+    };
+    resize();
+    window.addEventListener("resize", resize); cleanup.push(() => window.removeEventListener("resize", resize));
+    if (!reduce) {
+      const onMove = (e: PointerEvent) => { sway.tx = (e.clientX / window.innerWidth - 0.5) * 2; sway.ty = (e.clientY / window.innerHeight - 0.5) * 2; };
+      window.addEventListener("pointermove", onMove); cleanup.push(() => window.removeEventListener("pointermove", onMove));
+    }
+    const place = (t: number) => {
+      const s = 1 - Math.exp(-0.06 * 60 * 0.016); sway.px += (sway.tx - sway.px) * s; sway.py += (sway.ty - sway.py) * s;
+      const p = at(-8 + (Math.sin(t * 0.08) * 3 + sway.px * 5) * rig.sway, rig.off);
+      camera.position.set(p.x, rig.y + (Math.sin(t * 0.06) * 0.5 - sway.py * 1.2) * rig.sway, p.z);
+      const lk = at(rig.lt, rig.lo); camera.lookAt(lk.x, rig.ly, lk.z); camera.updateMatrixWorld();
+    };
+
+    // ---------------- environment (follows the real clock)
+    const tmp = new THREE.Color(), tmp2 = new THREE.Color();
+    const applyEnv = (e: Env) => {
+      const n = e.night, d = e.dusk;
+      tmp.copy(skyDay).lerp(skyDusk, d * 0.8).lerp(skyNight, n); (sc.background as THREE.Color).copy(tmp);
+      tmp2.copy(fogDay).lerp(fogDusk, d * 0.8).lerp(fogNight, n); (sc.fog as THREE.Fog).color.copy(tmp2);
+      groundMat.color.copy(gDay).lerp(gNight, n);
+      hemi.intensity = THREE.MathUtils.lerp(1.9, 0.9, n); hemi.color.set(0xdcebff).lerp(new THREE.Color(0x7d93d6), n); hemi.groundColor.set(0xf3f6ff).lerp(new THREE.Color(0x3a4670), n);
+      key.intensity = THREE.MathUtils.lerp(2.6, 0.7, n); key.color.set(0xfff2dd).lerp(new THREE.Color(0xffc79a), d * 0.7).lerp(new THREE.Color(0xa9bcff), n);
+      starMat.opacity = Math.max(0, n * 1.2 - 0.2);
+    };
+    applyEnv(envNow());
+
+    let time = 0, last = performance.now(), envClock = 0;
+    const step = (dt: number) => {
+      time += dt; envClock += dt;
+      if (envClock > 0.5) { envClock = 0; applyEnv(envNow()); }
+      for (const k of crowd) tickWalker(k, dt, time);
+      place(time);
+    };
+    const frame = (now: number) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); renderer.render(sc, camera); raf = requestAnimationFrame(frame); };
+    place(0);
+    crowd.forEach((k) => tickWalker(k, 0.016, 0));
+
+    if (window.__xmasManual) {
+      window.__xmas = {
+        step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
+        render: () => renderer.render(sc, camera),
+        setHour: (h: number) => { window.__xmasHour = h; applyEnv(envNow()); },
+        camera, crowd,
+        snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
+      };
+    } else {
+      raf = requestAnimationFrame(frame);
+      const el = renderer.domElement;
+      const lost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(raf); };
+      const back = () => { last = performance.now(); raf = requestAnimationFrame(frame); };
+      el.addEventListener("webglcontextlost", lost); el.addEventListener("webglcontextrestored", back);
+      cleanup.push(() => { el.removeEventListener("webglcontextlost", lost); el.removeEventListener("webglcontextrestored", back); });
+    }
+  } catch (e) { teardown(); throw e; }
+  return teardown;
+}

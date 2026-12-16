@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import ChristmasFlat from "@/components/ChristmasFlat";
 
-/** The 3D Christmas village. Falls back to the flat 2D scene if this browser can't do WebGL. */
+/** The 3D winter street. Falls back to the flat 2D scene if this browser can't do WebGL. */
 export default function ChristmasScene() {
   const mount = useRef<HTMLDivElement>(null);
   const [flat, setFlat] = useState(false);
@@ -11,9 +11,9 @@ export default function ChristmasScene() {
     let stop: (() => void) | undefined;
     (async () => {
       try {
-        const mod = await import("@/lib/xmas/engine");
+        const mod = await import("@/lib/xmas/street");
         if (dead || !mount.current) return;
-        stop = mod.startVillage(mount.current);
+        stop = mod.startStreet(mount.current);
       } catch (e) {
         console.warn("3D village unavailable, using the flat one", e);
         if (!dead) setFlat(true);
