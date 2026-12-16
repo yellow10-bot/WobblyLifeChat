@@ -208,6 +208,8 @@ export function startStreet(mount: HTMLElement): () => void {
     strip(428, 30, 428, -330, 14, roadMat, 0.07, true);                   // cross road just past the last house, running toward the city
     strip(300, -110, 1050, -110, 12, roadMat, 0.07, true);                // road along the front of the city
     for (const t of [520, 690, 838]) strip(t, -110, t, -330, 12, roadMat, 0.07, true);   // streets between the skyscrapers
+    for (const t of [620, 800]) { strip(t, -98, t, 22, 12, roadMat, 0.07, true); strip(t, 47, t, 97, 12, roadMat, 0.07, true); }   // streets inside the big city blocks
+    strip(440, -38, 1000, -38, 12, roadMat, 0.07, true);
     for (let i = 0; i < NH; i++) strip(i * SP, 10.5, i * SP, 21, 5, pathMat, 0.045);      // walkway from each front door to the pavement
     // houses + lamp posts
     const walls = ["#b5483d", "#3f7a62", "#35568a", "#d1a23c", "#6f5d94"];
@@ -290,24 +292,19 @@ export function startStreet(mount: HTMLElement): () => void {
         g.rotateY(yaw); const p = at(t, off); g.translate(p.x, h / 2 - 1, p.z); parts.push(g);
         if (cap) { const c = new THREE.BoxGeometry(w * 1.04, 1.6, d * 1.04).toNonIndexed(), cu = c.getAttribute("uv"); for (let i = 0; i < cu.count; i++) cu.setXY(i, 0.015, 0.015); const cc = new Float32Array(cu.count * 3).fill(1); c.setAttribute("color", new THREE.BufferAttribute(cc, 3)); c.rotateY(yaw); c.translate(p.x, h - 1 + 0.8, p.z); parts.push(c); }
       };
-      // the skyline footprint the user painted: [t, off, width, height] along the street, front row of the silhouette
-      const PAINTED: number[][] = [[547, -251.2, 40, 79.6], [562.9, -224.2, 40, 95.3], [577.6, -196.2, 40, 103.2], [591, -167.3, 40.1, 118.8], [634.8, -150, 42.1, 139.6], [742.4, -150, 48.4, 164.9], [886.2, -150, 56.9, 187.9], [776.6, -78.4, 49.1, 174.6], [783.8, -41.6, 49.4, 172.8], [789, -5.5, 49.2, 170.9], [792.6, 30.1, 49.2, 178], [794.5, 64.8, 49.2, 175.2], [795, 97.7, 49.2, 164], [794.1, 129, 49.3, 153], [792.2, 158.6, 49.3, 125.6], [789.3, 187.1, 49.3, 99.1]];
-      const lowDetail = low ? 1 : 2;
-      PAINTED.filter(([, off]) => Math.abs(off - 38) > 26).forEach(([t, off, w, h], i) => {
-        const field = false;
-        const tint = tints[Math.floor(rnd() * tints.length)];
-        place(w * 0.62, h, w * 0.7, t - w * 0.2, off, tint);       // the building that makes the painted skyline
-        place(w * 0.55, h * (0.78 + rnd() * 0.16), w * 0.65, t + w * 0.3, off + 6, tints[Math.floor(rnd() * tints.length)]);
-        for (let k = 0; k < lowDetail; k++) place(w * (0.6 + rnd() * 0.3), h * (0.55 + rnd() * 0.3), w * 0.7, t + (rnd() - 0.5) * w, off - w * (0.4 + rnd() * 0.9), tints[Math.floor(rnd() * tints.length)]);
-        if (h > 100 && i % 2 === 0) { const a = new THREE.BoxGeometry(1.2, 22, 1.2).toNonIndexed(), au = a.getAttribute("uv"); for (let j = 0; j < au.count; j++) au.setXY(j, 0.015, 0.015); a.setAttribute("color", new THREE.BufferAttribute(new Float32Array(au.count * 3).fill(0.35), 3)); a.rotateY(yaw); const p = at(t - w * 0.2, off); a.translate(p.x, h + 10, p.z); parts.push(a); }
-      });
-      // city blocks between the streets: a few lower towers in every block so the roads run between real buildings
-      const cells: [number, number][] = [[438, 512], [528, 682], [698, 830], [846, 980]];
-      for (const [c0, c1] of cells) for (const [o0, o1] of low ? [[-125, -205]] : [[-125, -205], [-210, -295]]) {
-        const nx = Math.max(1, Math.round((c1 - c0) / 60)), ny = 1;
+      // the sections the user outlined on the overhead map: [t0, t1, off0, off1, max height]
+      const REGIONS: number[][] = [[316, 406, -92, -26, 80], [445, 492, -214, -130, 110], [534, 677, -224, -126, 150], [710, 816, -198, -123, 170], [856, 985, -241, -112, 210], [445, 992, -98, 22, 230], [455, 992, 55, 92, 120]];
+      for (const [t0, t1, o0, o1, hmax] of REGIONS) {
+        const big = t1 - t0 > 150, mid = Math.exp(-Math.pow(((t0 + t1) / 2 - 820) / 260, 2));
+        const lf = low ? 1.35 : 1, nx = Math.max(1, Math.round((t1 - t0) / ((big ? 62 : 48) * lf))), ny = Math.max(1, Math.round((o1 - o0) / ((big ? 46 : 40) * lf)));
         for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
-          const w = ((c1 - c0) / nx) * (0.6 + rnd() * 0.25), d = (o0 - o1) * (0.6 + rnd() * 0.2);
-          place(w, 35 + rnd() * 75, d, c0 + ((a + 0.5) * (c1 - c0)) / nx, (o0 + o1) / 2 + (rnd() - 0.5) * 6, tints[Math.floor(rnd() * tints.length)]);
+          const cw = (t1 - t0) / nx, ch = (o1 - o0) / ny, w = cw * (0.62 + rnd() * 0.22), d = ch * (0.62 + rnd() * 0.22);
+          const h = Math.min(hmax, 40 + rnd() * 60 + mid * rnd() * (hmax - 80) + (rnd() < 0.12 ? 45 : 0));
+          const tc = t0 + (a + 0.5) * cw, oc = o0 + (b + 0.5) * ch;
+          // keep the streets clear
+          if (big && Math.abs(tc - 620) < w / 2 + 9 || big && Math.abs(tc - 800) < w / 2 + 9 || big && Math.abs(oc + 38) < d / 2 + 9) continue;
+          place(w, h, d, tc, oc, tints[Math.floor(rnd() * tints.length)]);
+          if (h > 120 && rnd() < 0.5) { const an = new THREE.BoxGeometry(1.2, 22, 1.2).toNonIndexed(), au = an.getAttribute("uv"); for (let j = 0; j < au.count; j++) au.setXY(j, 0.015, 0.015); an.setAttribute("color", new THREE.BufferAttribute(new Float32Array(au.count * 3).fill(0.35), 3)); an.rotateY(yaw); const p = at(tc, oc); an.translate(p.x, h + 10, p.z); parts.push(an); }
         }
       }
       const merged = mergeGeometries(parts, false)!; parts.forEach((g) => g.dispose());
@@ -472,9 +469,9 @@ export function startStreet(mount: HTMLElement): () => void {
     if (window.__xmasManual) {
       window.__xmas = {
         step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
-        render: () => renderer.render(sc, camera),
+        render: () => renderer.render(sc, camera), renderWith: (c: THREE.Camera) => renderer.render(sc, c),
         setHour: (h: number) => { window.__xmasHour = h; curEnv = envNow(); applyEnv(curEnv); },
-        camera, crowd,
+        camera, crowd, scene: sc,
         snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
       };
     } else {
