@@ -42,10 +42,9 @@ export function buildPinkConvertible(): Car {
   const mLight = new THREE.MeshBasicMaterial({ vertexColors: true });                            // unlit, so the lamps stay bright when the street dims
   const mTail = new THREE.MeshBasicMaterial({ color: "#ff3b2e" });
   const mWheel = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 25, specular: 0x222222 });
-  const mSnow = new THREE.MeshPhongMaterial({ color: "#f6f9ff", flatShading: true, shininess: 20, specular: 0x333333 }), gSnow = new THREE.BoxGeometry(2.3, 0.14, 4.4).translate(-4.15, 3.78, 0);   // a snow cap on the folded top like the roofs of the other cars
   const gTail = new THREE.BoxGeometry(0.12, 0.5, 1.0);
   const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
-  body.add(new THREE.Mesh(gBody, mBody), new THREE.Mesh(gGlass, mGlass), new THREE.Mesh(gHead, mLight), new THREE.Mesh(gSnow, mSnow));
+  body.add(new THREE.Mesh(gBody, mBody), new THREE.Mesh(gGlass, mGlass), new THREE.Mesh(gHead, mLight));
   for (const s of [-1, 1]) { const t = new THREE.Mesh(gTail, mTail); t.position.set(-6.15, 2.28, s * 2.47); body.add(t); }   // the model has no tail lamps, so two red pads sit on the rear panel
 
   // ---- wheels: black tyre, grey ring, silver hub, dark cap, so they can spin on their own
@@ -59,5 +58,5 @@ export function buildPinkConvertible(): Car {
   for (const x of [3.59, -3.76]) for (const z of [-3.06, 3.06]) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, z); g.add(w); wheels.push(w); }
 
   const heads = [-1, 1].map((s) => new THREE.Vector3(L / 2 + 0.1, 1.85, s * 2.87)), tails = [-1, 1].map((s) => new THREE.Vector3(-L / 2 - 0.05, 2.28, s * 2.47));
-  return { g, body, wheels, R, L, W, heads, tails, dispose: () => { [gBody, gGlass, gHead, gSnow, gTail, wGeo].forEach((x) => x.dispose()); [mBody, mGlass, mLight, mTail, mSnow, mWheel].forEach((m) => m.dispose()); } };
+  return { g, body, wheels, R, L, W, heads, tails, dispose: () => { [gBody, gGlass, gHead, gTail, wGeo].forEach((x) => x.dispose()); [mBody, mGlass, mLight, mTail, mWheel].forEach((m) => m.dispose()); } };
 }

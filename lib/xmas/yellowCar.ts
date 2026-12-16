@@ -6,8 +6,8 @@ import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/Buff
 import type { Car } from "./cars";
 import { YELLOW_CAR } from "./yellowCarData";
 
-// colour slots used by the data: body, sill grey, black, glass, trim, headlight, light grey, tail light
-const PAL = ["#f2b92e", "#767b84", "#16171b", "#7fa9c9", "#dca72a", "#f6edcf", "#b9bec8", "#ff3b2e"];
+// colour slots used by the data: body, sill grey, black, glass, trim, headlight, light grey, tail light, dark cabin lining
+const PAL = ["#f2b92e", "#767b84", "#16171b", "#a8d4ec", "#dca72a", "#f6edcf", "#b9bec8", "#ff3b2e", "#34373f"];
 const GLASS = 3, HEAD = 5, TAIL = 7;
 const L = 12.5, W = 6.8, R = 0.75, TYRE = 0.74;      // bumper to bumper, body width, wheel radius, tyre width (street units)
 
@@ -33,15 +33,25 @@ export function buildYellowHatch(): Car {
     g.setAttribute("color", new THREE.BufferAttribute(clr, 3));
     return g;
   };
-  const gBody = part((s) => s !== GLASS && s !== HEAD && s !== TAIL, true), gGlass = part((s) => s === GLASS, true), gLights = part((s) => s === HEAD || s === TAIL, false);
+  const gBody = part((s) => s !== GLASS && s !== HEAD && s !== TAIL, true), gGlass = part((s) => s === GLASS, false), gLights = part((s) => s === HEAD || s === TAIL, false);
 
   const mBody = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 45, specular: 0x555a62 });
-  const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x334455 });   // flat shading: the glass is planar, so one steady tone instead of a crinkled sun-glare
+  // real transparency: the seats behind the glass stay visible; flat shading keeps each flat pane one steady tone instead of a crinkled sun-glare
+  const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.3, depthWrite: false, shininess: 60, specular: 0x6688aa });
+  // the model is a solid with the hidden faces trimmed away, so from the inside you would see straight through the walls: draw the same body
+  // again with only its back faces, flat dark, to line the cabin (from outside it is always hidden behind the real panels)
+  const mLining = new THREE.MeshPhongMaterial({ color: "#34373f", side: THREE.BackSide, flatShading: true, shininess: 5 });
   const mLight = new THREE.MeshBasicMaterial({ vertexColors: true });                            // unlit, so the lamps stay bright when the street dims
   const mWheel = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 25, specular: 0x222222 });
-  const mSnow = new THREE.MeshPhongMaterial({ color: "#f6f9ff", flatShading: true, shininess: 20, specular: 0x333333 }), gSnow = new THREE.BoxGeometry(4.4, 0.24, 5.2).translate(-1.0, 5.5, 0);   // a snow cap on the roof like the other cars
+
+  // ---- inside: two front seats, a rear bench and a floor, so there is something to see through the glass (the model's cabin is an empty shell)
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, rz = 0) => new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z);
+  const seatAt = (x: number, z: number, wide: number, heads: number[]) => [box(1.45, 0.5, wide, x, 1.2, z), box(0.36, 2.0, wide, x - 0.62, 2.35, z, 0.14), ...heads.map((hz) => box(0.3, 0.6, 0.78, x - 0.9, 3.65, z + hz, 0.14))];
+  const gSeats = mergeGeometries([...seatAt(0.5, -1.45, 1.3, [0]), ...seatAt(0.5, 1.45, 1.3, [0]), ...seatAt(-2.7, 0, 3.6, [-1.0, 1.0])].map((q) => q.toNonIndexed()).map((q) => { q.deleteAttribute("uv"); return q; }), false)!;
+  const gFloor = mergeGeometries([box(8.4, 0.1, 5.8, -1.6, 0.9, 0), box(5.0, 0.1, 4.4, -3.4, 0.9, 0)].map((q) => { const n = q.toNonIndexed(); n.deleteAttribute("uv"); return n; }), false)!;
+  const mSeat = new THREE.MeshPhongMaterial({ color: "#454a55", flatShading: true, shininess: 12, specular: 0x222222 }), mFloor = new THREE.MeshPhongMaterial({ color: "#26282e", flatShading: true, shininess: 5 });
   const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
-  body.add(new THREE.Mesh(gBody, mBody), new THREE.Mesh(gGlass, mGlass), new THREE.Mesh(gLights, mLight), new THREE.Mesh(gSnow, mSnow));
+  body.add(new THREE.Mesh(gBody, mBody), new THREE.Mesh(gBody, mLining), new THREE.Mesh(gGlass, mGlass), new THREE.Mesh(gLights, mLight), new THREE.Mesh(gSeats, mSeat), new THREE.Mesh(gFloor, mFloor));
 
   // ---- wheels: black tyre, grey hub, dark cap (same recipe as the other cars) so they can spin on their own
   const disc = (r: number, h: number, hex: string, seg: number) => {
@@ -54,5 +64,5 @@ export function buildYellowHatch(): Car {
   for (const x of [3.59, -3.69]) for (const z of [-2.86, 2.86]) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, z); g.add(w); wheels.push(w); }
 
   const heads = [-1, 1].map((s) => new THREE.Vector3(L / 2 + 0.45, 2.03, s * 2.8)), tails = [-1, 1].map((s) => new THREE.Vector3(-L / 2 - 0.4, 2.09, s * 2.06));
-  return { g, body, wheels, R, L, W, heads, tails, dispose: () => { [gBody, gGlass, gLights, gSnow, wGeo].forEach((x) => x.dispose()); [mBody, mGlass, mLight, mSnow, mWheel].forEach((m) => m.dispose()); } };
+  return { g, body, wheels, R, L, W, heads, tails, dispose: () => { [gBody, gGlass, gLights, gSeats, gFloor, wGeo].forEach((x) => x.dispose()); [mBody, mGlass, mLining, mLight, mSeat, mFloor, mWheel].forEach((m) => m.dispose()); } };
 }
