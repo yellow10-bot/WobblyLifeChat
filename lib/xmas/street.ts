@@ -399,15 +399,14 @@ export function startStreet(mount: HTMLElement): () => void {
           lantern(L, 0, 5.8, 2.9);
           return [V3(-4.7, 6.3, 3.4), V3(4.7, 6.3, 3.4), V3(-4.7, 8.2, -3.3), V3(4.7, 8.2, -3.3)];
         },
-        // 2 round kiosk with a cone roof and a gold finial
+        // 2 toy booth: red flat roof, nutcrackers on the counter, teddies on a shelf
         (P, L, G, si) => {
-          P.push(cyl(3.6, 3.6, 3.2, 0, 1.6, 0, wood, 14), cyl(3.9, 3.9, 0.4, 0, 3.4, 0, "#e9eef7", 14));
-          for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; P.push(box(0.45, 7, 0.45, Math.cos(a) * 4.3, 3.5, Math.sin(a) * 4.3, dark)); }
-          P.push(cone(6.2, 3.4, 0, 8.7, 0, "#2f7d4f", 12), cone(2.6, 1.6, 0, 10.5, 0, snow, 12), cyl(5.4, 5.4, 0.5, 0, 7.15, 0, "#f4efe6", 12));
-          for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; P.push(sph(0.5, Math.cos(a) * 2.3, 4.0, Math.sin(a) * 2.3, goods[(i + si) % goods.length])); }
-          L.push(sph(0.7, 0, 12.0, 0, "#ffd24a"));
-          for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.5; L.push(box(0.8, 1.2, 0.8, Math.cos(a) * 4.4, 5.8, Math.sin(a) * 4.4, "#ffd88a")); }
-          return [V3(4.4, 7.2, 0), V3(-4.4, 7.2, 0), V3(0, 7.2, 4.4), V3(0, 7.2, -4.4), V3(0, 12, 0)];
+          wall(P, 10, 7.4); counter(P, 10, 2.2); posts(P, 10, 7.4);
+          P.push(box(11, 0.5, 7.4, 0, 7.65, 0, "#c23b3b"), box(10.6, 0.7, 7.0, 0, 8.25, 0, snow), box(10.6, 0.9, 0.3, 0, 6.9, 3.75, "#f4efe6"));
+          for (let g = 0; g < 5; g++) { const x = -3.6 + g * 1.8, c = ["#c23b3b", "#2d5f9a", "#2f7d4f", "#c23b3b", "#2d5f9a"][(g + si) % 5]; P.push(box(0.9, 1.8, 0.9, x, 4.4, 2.2, c), sph(0.5, x, 5.6, 2.2, "#f0d2a8"), box(0.8, 0.7, 0.8, x, 6.2, 2.2, "#2a2a33")); }
+          P.push(box(9, 0.3, 1.4, 0, 5.2, -2.3, wood)); for (let g = 0; g < 6; g++) P.push(sph(0.55, -3.8 + g * 1.5, 5.9, -2.3, g % 2 ? "#b07a4a" : "#d9b48a"));
+          L.push(box(3, 0.9, 0.2, 0, 6.3, 3.95, "#ffd88a")); lantern(L, -4.6, 5.6, 2.8); lantern(L, 4.6, 5.6, 2.8);
+          return [V3(-5.5, 7.8, 3.7), V3(5.5, 7.8, 3.7), V3(-5.5, 7.8, -3.7), V3(5.5, 7.8, -3.7)];
         },
         // 3 big hip-roofed gift hall with shelves of presents
         (P, L, G, si) => {
@@ -418,23 +417,28 @@ export function startStreet(mount: HTMLElement): () => void {
           wreath(P, 0, 5.2, 3.2); lantern(L, -4.6, 5.6, 2.8); lantern(L, 4.6, 5.6, 2.8);
           return [V3(-5.7, 7.6, 3.3), V3(5.7, 7.6, 3.3), V3(-5.7, 7.6, -3.3), V3(5.7, 7.6, -3.3), V3(0, 11.2, 0)];
         },
-        // 4 chestnut cart with an umbrella and glowing coals
+        // 4 sausage grill booth: green gabled roof, stovepipe, glowing grill, buns
         (P, L, G, si) => {
-          P.push(box(6, 2.2, 3.4, 0, 3.0, 0, wood), box(6.4, 0.3, 3.8, 0, 4.25, 0, "#c23b3b"));
-          for (const wx of [-2, 2]) for (const wz of [-1.95, 1.95]) P.push(paint(new THREE.CylinderGeometry(1.6, 1.6, 0.4, 12).rotateX(Math.PI / 2).translate(wx, 1.6, wz), "#2a2a33"), paint(new THREE.CylinderGeometry(0.4, 0.4, 0.5, 8).rotateX(Math.PI / 2).translate(wx, 1.6, wz), "#b08a3c"));
-          P.push(box(2.4, 0.2, 0.2, -4.2, 3.4, 0, dark), box(0.2, 0.2, 1.6, -5.4, 3.4, 0, dark), cyl(0.2, 0.2, 7.2, 0, 7.6, 0, dark, 6));
-          P.push(cone(5.6, 1.9, 0, 11.4, 0, "#c23b3b", 10), cone(2.6, 1.0, 0, 12.7, 0, snow, 10), cyl(1.5, 1.7, 1.3, 1.2, 5.0, 0, "#2a2a33"));
-          L.push(cyl(1.3, 1.3, 0.2, 1.2, 5.7, 0, "#ff7a2a")); for (let g = 0; g < 4; g++) P.push(box(0.9, 1.1, 0.7, -2.2 + g * 0.9, 4.9, 1.0, goods[(g + si) % goods.length]));
-          return [V3(-4.5, 8.6, 0), V3(4.5, 8.6, 0), V3(0, 13, 0)];
+          wall(P, 10, 7); counter(P, 10, 2.2); posts(P, 10, 7);
+          P.push(gable(7.6, 2.4, 11, 0, 7, 0, "#2f6f4f"), gable(4.0, 1.5, 11.2, 0, 8.2, 0, snow), box(10.6, 0.9, 0.3, 0, 6.6, 3.75, "#f4efe6"), cyl(0.5, 0.5, 3.2, -3, 10.4, -1.6, "#2a2a33"), cyl(0.6, 0.6, 0.3, -3, 12.1, -1.6, snow));
+          P.push(box(3.2, 1.0, 1.7, -2, 4.1, 2.2, "#2a2a33")); L.push(box(2.8, 0.15, 1.3, -2, 4.65, 2.2, "#ff7a2a"));
+          for (let g = 0; g < 4; g++) P.push(slab(1.8, 0.28, 0.28, -2.6 + (g % 2) * 1.2, 4.85, 1.8 + (g >> 1) * 0.7, "#a0522d"));
+          for (let g = 0; g < 4; g++) P.push(box(1.2, 0.5, 0.8, 2.0 + (g % 2) * 1.4, 3.85 + (g >> 1) * 0.5 + 0.4, 2.2, "#d9b48a"));
+          P.push(box(2.6, 1.6, 0.2, 3.4, 5.6, -2.6, "#23262f")); L.push(box(2.0, 0.2, 0.15, 3.4, 5.9, -2.45, "#f6f9ff"));
+          lantern(L, -4.6, 5.4, 2.8); lantern(L, 4.6, 5.4, 2.8);
+          return [V3(-5.2, 7.2, 3.3), V3(5.2, 7.2, 3.3), V3(-5.2, 7.2, -3.3), V3(5.2, 7.2, -3.3), V3(0, 10.8, 0)];
         },
-        // 5 christmas tree lot: fence and little trees
+        // 5 scarf and hat booth: blue striped awning, scarves hanging down, hats on the counter
         (P, L, G, si) => {
-          for (const z of [-3.4, 3.4]) P.push(box(10, 0.3, 0.3, 0, 2.6, z, wood), box(10, 0.3, 0.3, 0, 1.4, z, wood));
-          for (const x of [-5, 5]) P.push(box(0.3, 3.2, 6.8, x, 1.6, 0, wood));
-          for (const x of [-5, 0, 5]) for (const z of [-3.4, 3.4]) P.push(box(0.5, 3.4, 0.5, x, 1.7, z, dark));
-          for (let i = 0; i < 7; i++) { const x = -3.8 + (i % 4) * 2.5, z = i < 4 ? -1.2 : 1.4, k = 0.75 + ((i * 37) % 5) * 0.09; P.push(box(0.6, 1.5, 0.6, x, 0.75, z, "#5a4030"), cone(2.1 * k, 4.2 * k, x, 1.5 + 2.1 * k, z, i % 2 ? "#2f7a4f" : "#276944"), cone(1.2 * k, 2.2 * k, x, 1.5 + 4.2 * k, z, snow)); }
-          P.push(box(0.3, 4.4, 0.3, 5.9, 2.2, 3.2, dark), box(2.6, 1.6, 0.25, 5.9, 4.6, 3.2, "#5a3a26")); L.push(box(2.0, 1.0, 0.2, 5.9, 4.6, 3.35, "#ffd88a"));
-          return [V3(5.9, 5.6, 3.2), V3(-5, 3.4, 3.4), V3(-5, 3.4, -3.4), V3(5, 3.4, -3.4)];
+          wall(P, 9, 8); counter(P, 9, 2.2);
+          for (const px of [-4.5, 4.5]) { P.push(box(0.5, 6.4, 0.5, px, 3.2, 3, dark), box(0.5, 8.2, 0.5, px, 4.1, -3, dark)); }
+          for (let i = 0; i < 6; i++) P.push(slab(1.55, 0.3, 7.6, -3.9 + i * 1.56, 7.45, 0, i % 2 ? "#f4efe6" : "#2d5f9a", 0.3));
+          P.push(box(9.4, 0.3, 0.3, 0, 6.2, 3.5, snow));
+          for (let i = 0; i < 8; i++) P.push(box(0.7, 2.6 + (i % 3) * 0.5, 0.12, -4 + i * 1.15, 4.7 - (i % 3) * 0.25, 3.3, [ "#c23b3b", "#2f7d4f", "#f4efe6", "#f2c14e"][(i + si) % 4]));
+          for (let g = 0; g < 5; g++) P.push(sph(0.6, -3.6 + g * 1.8, 4.2, 2.2, goods[(g + si) % goods.length]));
+          for (let g = 0; g < 4; g++) P.push(box(1.4, 0.9, 1.0, -3 + g * 2, 6.4, -2.6, goods[(g + si + 2) % goods.length]));
+          lantern(L, 0, 5.8, 2.9);
+          return [V3(-4.7, 6.3, 3.4), V3(4.7, 6.3, 3.4), V3(-4.7, 8.2, -3.3), V3(4.7, 8.2, -3.3)];
         },
         // 6 candy house: pink icing roof, candy-cane posts, jars of sweets
         (P, L, G, si) => {
@@ -500,16 +504,26 @@ export function startStreet(mount: HTMLElement): () => void {
         let nb2 = 0;
         strands.forEach(([p0, p1, sag]) => { const L2 = p0.distanceTo(p1), n = Math.max(3, Math.floor(L2 / 1.7)); for (let q = 1; q < n; q++) { const u = q / n; tmpV.lerpVectors(p0, p1, u); tmpV.y -= Math.sin(u * Math.PI) * sag; gems.push({ p: tmpV.clone(), c: BULB_COLS[(nb2++ + Math.floor(rr() * 3)) % BULB_COLS.length], k: 0.55 }); } });
       }
-      // dirt: the whole right-hand side of the road, from the road edge outward under the market and the forest
+      // dirt on the right-hand side of the road, fading softly into snow toward the road edge, the forest and the distant skyscrapers
       {
         const cvs = document.createElement("canvas"); cvs.width = cvs.height = 256; const g = cvs.getContext("2d")!;
         g.fillStyle = "#86613f"; g.fillRect(0, 0, 256, 256);
-        for (let i = 0; i < 2600; i++) { const x = rr() * 256, y = rr() * 256, v = rr(); g.fillStyle = v < 0.4 ? "rgba(66,44,27,0.38)" : v < 0.85 ? "rgba(160,121,82,0.38)" : "rgba(235,240,250,0.2)"; g.fillRect(x, y, 2 + rr() * 6, 2 + rr() * 4); }
+        for (let i = 0; i < 2600; i++) { const x = rr() * 256, y = rr() * 256, v = rr(); g.fillStyle = v < 0.4 ? "rgba(66,44,27,0.34)" : v < 0.85 ? "rgba(160,121,82,0.34)" : "rgba(235,240,250,0.22)"; g.fillRect(x, y, 2 + rr() * 6, 2 + rr() * 4); }
         const tex = new THREE.CanvasTexture(cvs); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4;
-        const DW = 2600, DO = 900, T0 = -700, O0 = 47; tex.repeat.set(DW / 36, DO / 36);
-        const dm = new THREE.Mesh(new THREE.PlaneGeometry(DW, DO).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        const T0 = -120, T1 = 480, O0 = 47, O1 = 260, DW = T1 - T0, DO = O1 - O0; tex.repeat.set(DW / 36, DO / 36);
+        const ac = document.createElement("canvas"); ac.width = 300; ac.height = 107; const ag = ac.getContext("2d")!, img = ag.createImageData(300, 107);
+        const sm = (a0: number, a1: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a0) / (a1 - a0))); return k * k * (3 - 2 * k); };
+        for (let y = 0; y < 107; y++) for (let x = 0; x < 300; x++) {
+          const t = T0 + (x / 299) * DW, o = O0 + (y / 106) * DO;
+          const v = sm(47, 80, o) * (1 - sm(150, 235, o)) * sm(-110, 0, t) * (1 - sm(250, 420, t));
+          const k = (y * 300 + x) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = Math.round(255 * v); img.data[k + 3] = 255;
+        }
+        ag.putImageData(img, 0, 0);
+        const atex = new THREE.CanvasTexture(ac); atex.colorSpace = THREE.NoColorSpace; atex.minFilter = THREE.LinearFilter;
+        const dmat = new THREE.MeshLambertMaterial({ map: tex, alphaMap: atex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        const dm = new THREE.Mesh(new THREE.PlaneGeometry(DW, DO).rotateX(-Math.PI / 2), dmat);
         const dg = new THREE.Group(); dg.position.copy(at(T0 + DW / 2, O0 + DO / 2)); dg.position.y = 0.025; dg.rotation.y = yaw; dg.add(dm); sc.add(dg);
-        disposables.push(dm.geometry, dm.material as THREE.Material, tex);
+        disposables.push(dm.geometry, dmat, tex, atex);
       }
       const mg = new THREE.Group(); mg.userData.market = true; mg.position.copy(at(150, 78)); mg.rotation.y = yaw; sc.add(mg);
       const sm = new THREE.Mesh(mergeGeometries(solid)!, lam), lm = new THREE.Mesh(mergeGeometries(lit)!, bas);
