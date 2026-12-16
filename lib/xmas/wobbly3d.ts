@@ -252,7 +252,7 @@ export class Wobbly3D {
     this.head.add(mesh(H));
   }
   /** simple standing pose */
-  stand(t = 0, arm = 0.14) {
+  stand(t = 0, arm = -0.32) {   // a negative angle swings each hand away from the body: the arms hang from the shoulders angled outwards
     this.arms[0].rotation.z = arm; this.arms[1].rotation.z = -arm; this.legs.forEach((l) => (l.rotation.x = 0));
   }
 }

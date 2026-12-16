@@ -724,10 +724,10 @@ export function startStreet(mount: HTMLElement): () => void {
     }
     const tickVend = (v: Vend, dt: number, t: number) => {
       const w = v.w; v.serve += ((v.cust ? 1 : 0) - v.serve) * Math.min(1, dt * 3); const sv = v.serve, s0 = v.seed;
-      w.stand(t + s0, 0.1);
+      w.stand(t + s0, -0.18);
       const tidy = Math.sin(t * 1.7 + s0) * 0.5 + 0.5, tidy2 = Math.sin(t * 2.2 + s0 * 2) * 0.5 + 0.5;
-      w.arms[0].rotation.x = (-0.5 - tidy * 0.55) * (1 - sv * 0.5); w.arms[0].rotation.z = 0.1 + Math.sin(t * 1.1 + s0) * 0.08;
-      w.arms[1].rotation.x = -0.45 - tidy2 * 0.5 - sv * (0.55 + Math.sin(t * 2.4 + s0) * 0.18); w.arms[1].rotation.z = -0.1;
+      w.arms[0].rotation.x = (-0.5 - tidy * 0.55) * (1 - sv * 0.5); w.arms[0].rotation.z = -0.18 + Math.sin(t * 1.1 + s0) * 0.08;
+      w.arms[1].rotation.x = -0.45 - tidy2 * 0.5 - sv * (0.55 + Math.sin(t * 2.4 + s0) * 0.18); w.arms[1].rotation.z = 0.18;
       w.head.rotation.y = (1 - sv) * Math.sin(t * 0.42 + s0 * 3) * 0.65 + sv * (-v.side * 0.45 + Math.sin(t * 1.3 + s0) * 0.12); w.head.rotation.x = 0.06 + sv * 0.12 + Math.sin(t * 0.9 + s0) * 0.04;
       w.body.position.y = baseBodyY + (Math.sin(t * 1.5 + s0) * 0.5 + 0.5) * 0.1; w.body.rotation.z = Math.sin(t * 0.8 + s0) * 0.02;
       w.legs[0].rotation.x = 0; w.legs[1].rotation.x = 0;
@@ -928,7 +928,7 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       // ---- pose
       const walkAmt = Math.min(1, k.speed / WALK), breath = Math.sin(t * 1.6 + k.seed) * 0.5 + 0.5;
-      const sw = Math.sin(k.phase), swl = -sw, armBase = 0.14;
+      const sw = Math.sin(k.phase), swl = -sw, armBase = -0.32;   // arms hang angled out from the shoulders
       let hy = 0, hx = 0, a0x = 0, a0z = armBase, a1x = 0, a1z = -armBase;       // arms hang still at the sides while walking
       if (k.mode === "idle") {
         if (k.mates > 0) { hx = Math.sin(t * 3.2 + k.seed) * 0.1 + Math.max(0, Math.sin(t * 1.4 + k.seed * 3)) * 0.1; hy = Math.sin(t * 1.1 + k.seed * 2) * 0.22; }
