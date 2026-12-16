@@ -1,7 +1,7 @@
 // Little low-poly cars for the winter street, modelled on the user's reference set: chunky boxy bodies, light-blue glass with the
 // seats showing through, thick black bumpers, dark slatted grilles, square headlights and small grey-hubbed wheels.
-// Cars face +x, up is +y, width runs along z. Eight models: pink convertible, yellow hatchback and white pickup (the user's own 3D models, see pinkCar.ts, yellowCar.ts and whitePickup.ts),
-// blue hatchback, red pickup, purple wagon, teal sedan and a white flatbed truck.
+// Cars face +x, up is +y, width runs along z. Seven models: pink convertible, yellow hatchback and white pickup (the user's own 3D models, see pinkCar.ts, yellowCar.ts and whitePickup.ts),
+// blue hatchback, red pickup, purple wagon and teal sedan.
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildYellowHatch } from "./yellowCar";
@@ -38,7 +38,7 @@ export interface Car {
   g: THREE.Group; body: THREE.Group; wheels: THREE.Mesh[]; R: number; L: number; W: number;
   heads: THREE.Vector3[]; tails: THREE.Vector3[]; dispose: () => void;
 }
-export const CAR_KINDS = 8;
+export const CAR_KINDS = 7;
 
 interface Cfg { L: number; W: number; R: number; wF: number; wR: number; belt: number; color: string; top: number[][]; tailY: number }
 interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number; wins: [number, number][]; seats: number[]; open?: boolean }
@@ -46,12 +46,12 @@ interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number
 const BLACK = "#16171b", GREY = "#8d929c", SEAT = "#59606c", SNOW = "#f6f9ff";
 
 export function buildCar(kind: number): Car {
-  if (kind === 0) return buildPinkConvertible();   // the pink convertible and the yellow hatchback are the user's own 3D models; the other five are still built by hand below (and the white pickup is a third of the user's own models, added as an eighth)
+  if (kind === 0) return buildPinkConvertible();   // the pink convertible, the yellow hatchback and the white pickup are the user's own 3D models; the other four are still built by hand below
   if (kind === 1) return buildYellowHatch();
-  if (kind === 7) return buildWhitePickup();       // an eighth model: the white flatbed pickup, also the user's own 3D model
+  if (kind === 6) return buildWhitePickup();
   const P: THREE.BufferGeometry[] = [], GL: THREE.BufferGeometry[] = [], LT: THREE.BufferGeometry[] = [];
   const glass = "#a8d4ec", ys = 0.7;
-  // ---- the seven models
+  // ---- the hand-built models (kinds 0, 1 and 6 are the user's 3D models above, so their rows here are never used)
   const CF: [Cfg, Cab][] = [
     [{ L: 14.6, W: 6.0, R: 1.05, wF: 4.6, wR: -4.5, belt: 3.0, color: "#c46be3", tailY: 2.4, top: [[-7.3, 2.75], [-6.8, 3.0], [3.0, 3.0], [7.3, 2.4]] }, { xb0: -3.2, xr0: -3.2, xr1: 1.5, xb1: 2.7, roof: 4.9, wins: [], seats: [-0.9, -3.8], open: true }],
     [{ L: 14.2, W: 5.9, R: 1.05, wF: 4.5, wR: -4.5, belt: 3.0, color: "#f2b92e", tailY: 2.3, top: [[-7.1, 3.0], [3.0, 3.0], [7.1, 2.35]] }, { xb0: -6.4, xr0: -6.2, xr1: 1.6, xb1: 3.1, roof: 5.7, wins: [[-5.8, -3.3], [-2.9, -0.6], [-0.2, 2.2]], seats: [0.1, -2.4] }],
@@ -59,7 +59,6 @@ export function buildCar(kind: number): Car {
     [{ L: 15.4, W: 6.0, R: 1.1, wF: 4.8, wR: -4.6, belt: 3.0, color: "#a8241f", tailY: 2.3, top: [[-7.7, 2.1], [-2.7, 2.1], [-2.7, 3.0], [3.5, 3.0], [7.7, 2.4]] }, { xb0: -2.7, xr0: -2.1, xr1: 1.6, xb1: 3.3, roof: 5.7, wins: [[-1.7, 2.2]], seats: [-0.3] }],
     [{ L: 15.4, W: 6.2, R: 1.15, wF: 5.0, wR: -5.0, belt: 3.1, color: "#7a3cd8", tailY: 2.5, top: [[-7.7, 3.1], [3.7, 3.1], [7.7, 2.5]] }, { xb0: -7.0, xr0: -6.8, xr1: 2.0, xb1: 3.7, roof: 5.9, wins: [[-6.4, -4.0], [-3.6, -0.9], [-0.5, 2.7]], seats: [0.3, -2.4, -5.0] }],
     [{ L: 14.8, W: 5.8, R: 1.05, wF: 4.7, wR: -4.6, belt: 3.0, color: "#63d9d9", tailY: 2.4, top: [[-7.4, 3.0], [3.0, 3.0], [7.4, 2.35]] }, { xb0: -4.1, xr0: -3.3, xr1: 1.1, xb1: 2.9, roof: 5.5, wins: [[-3.0, -0.4], [0.0, 2.1]], seats: [-0.1, -2.6] }],
-    [{ L: 17.6, W: 6.4, R: 1.2, wF: 5.7, wR: -4.9, belt: 3.7, color: "#ececee", tailY: 3.4, top: [[-8.8, 2.8], [-1.4, 2.8], [-1.4, 3.7], [8.4, 3.7], [8.8, 3.4]] }, { xb0: -1.4, xr0: -1.1, xr1: 6.4, xb1: 7.2, roof: 7.3, wins: [[-0.7, 2.7], [3.1, 6.3]], seats: [4.2, 0.6] }],
   ];
   const [cf, cb] = CF[kind];
   const { L, W, R, wF, wR, belt, color, top, tailY } = cf, Wc = W - 0.7;
@@ -109,14 +108,6 @@ export function buildCar(kind: number): Car {
     for (const s of [-1, 1]) P.push(bx(bl, 1.2, 0.4, cx, 2.8, s * (W / 2 - 0.35), color), bx(bl - 0.5, 0.75, 0.3, cx, 2.65, s * (W / 2 - 0.55), "#5e3a24"));
     P.push(bx(0.4, 1.3, W - 0.3, x0, 2.8, 0, color), bx(0.4, 1.2, W - 0.3, x1, 2.8, 0, color));
     P.push(bx(1.6, 1.4, 1.6, cx - 0.6, 3.0, 1.0, "#c23b3b"), bx(1.7, 0.2, 0.3, cx - 0.6, 3.0, 1.0, "#f2c14e"), bx(0.3, 1.5, 1.7, cx - 0.6, 3.0, 1.0, "#f2c14e"), bx(1.3, 1.1, 1.3, cx + 1.1, 2.85, -1.2, "#2d5f9a"), bx(1.4, 0.18, 0.3, cx + 1.1, 2.85, -1.2, SNOW));
-  }
-  if (kind === 6) {
-    const x0 = -8.6, x1 = -1.7, bl = x1 - x0, cx = (x0 + x1) / 2;
-    P.push(bx(bl, 0.3, W - 0.2, cx, 2.95, 0, "#b0763c"));
-    for (const s of [-1, 1]) P.push(bx(bl, 1.0, 0.35, cx, 3.5, s * (W / 2 - 0.3), "#f4f4f6"), bx(bl - 0.5, 0.6, 0.28, cx, 3.45, s * (W / 2 - 0.5), "#5e3a24"));
-    P.push(bx(0.35, 1.0, W - 0.2, x0, 3.5, 0, "#f4f4f6"), bx(0.35, 1.0, W - 0.2, x1, 3.5, 0, "#f4f4f6"));
-    for (let k = 0; k < 4; k++) P.push(paint(new THREE.ConeGeometry(2.0 - k * 0.4, 1.7, 9).translate(cx - 2.2, 4.6 + k * 1.15, 0), "#2f7a4f"));   // a Christmas tree on the back
-    P.push(cyl(0.2, 0.8, cx - 2.2, 3.5, 0, "#6b4a33", "y", 6), bx(1.8, 1.5, 1.8, cx + 1.8, 3.9, 0.9, "#c23b3b"), bx(1.9, 0.2, 0.3, cx + 1.8, 3.9, 0.9, "#f2c14e"), bx(1.5, 1.3, 1.6, cx + 2.4, 3.8, -1.3, "#2f7d4f"));
   }
 
   // ---- bumpers, grille, sills, plates, lights

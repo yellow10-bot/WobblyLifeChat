@@ -680,7 +680,7 @@ export function startStreet(mount: HTMLElement): () => void {
         const poolM = new THREE.Mesh(pgeo, pmat); poolM.position.set(m.L / 2 + 12, 0.1, 0); m.g.add(poolM); disposables.push(pmat, pgeo);
         carFx.set(m, { heads, tails, pool: poolM }); m.g.visible = false; sc.add(m.g); pool.push(m);
       }
-      const n = low ? 3 : 4, order = [7, 0, 6, 1, 3, 4, 5, 2];
+      const n = low ? 3 : 4, order = [3, 0, 6, 1, 4, 5, 2];
       for (let i = 0; i < n; i++) {
         const dn: 1 | -1 = i % 2 ? -1 : 1, m = pool[order[i]]; m.g.visible = true;
         vehs.push({ m, t: T_MIN + (T_MAX - T_MIN) * ((Math.floor(i / 2) + 0.35 + (i % 2) * 0.1) / Math.ceil(n / 2)), v: 0, vPrev: 0, dirn: dn, lane: dn > 0 ? LANE_NEAR : LANE_FAR, vMax: 20 + (i % 3) * 3, ph: i * 1.7 });

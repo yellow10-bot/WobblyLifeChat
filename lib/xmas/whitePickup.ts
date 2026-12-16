@@ -40,12 +40,9 @@ export function buildWhitePickup(): Car {
   // real transparency: the seats and the steering wheel behind the glass stay visible; flat shading keeps each flat pane one steady tone
   const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.3, depthWrite: false, shininess: 60, specular: 0x6688aa });
   const mLight = new THREE.MeshBasicMaterial({ vertexColors: true });                            // unlit, so the lamps stay bright when the street dims
-  const mTail = new THREE.MeshBasicMaterial({ color: "#ff3b2e" });
   const mWheel = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 25, specular: 0x222222 });
-  const gTail = new THREE.BoxGeometry(0.14, 0.62, 0.5);
   const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
   body.add(new THREE.Mesh(gBody, mBody), new THREE.Mesh(gGlass, mGlass), new THREE.Mesh(gHead, mLight));
-  for (const s of [-1, 1]) { const t = new THREE.Mesh(gTail, mTail); t.position.set(-7.5, 1.6, s * 2.93); body.add(t); }   // the model has no lit tail lamps, so a red pad sits on each rear corner block
 
   // ---- wheels: black tyre, tan hub, dark cap, so they can spin on their own
   const disc = (r: number, h: number, hex: string, seg: number) => {
@@ -57,6 +54,6 @@ export function buildWhitePickup(): Car {
   const wheels: THREE.Mesh[] = [];
   for (const [x, zl, zr] of [[4.76, -2.6, 2.5], [-3.43, -2.46, 2.38]]) for (const z of [zl, zr]) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, z); g.add(w); wheels.push(w); }
 
-  const heads = [-2.62, 2.7].map((z) => new THREE.Vector3(L / 2 - 0.2, 2.61, z)), tails = [-1, 1].map((s) => new THREE.Vector3(-L / 2 - 0.05, 1.6, s * 2.93));
-  return { g, body, wheels, R, L, W, heads, tails, dispose: () => { [gBody, gGlass, gHead, gTail, wGeo].forEach((x) => x.dispose()); [mBody, mGlass, mLight, mTail, mWheel].forEach((m) => m.dispose()); } };
+  const heads = [-2.62, 2.7].map((z) => new THREE.Vector3(L / 2 - 0.2, 2.61, z)), tails: THREE.Vector3[] = [];   // no rear lamps: nothing glows at the back
+  return { g, body, wheels, R, L, W, heads, tails, dispose: () => { [gBody, gGlass, gHead, wGeo].forEach((x) => x.dispose()); [mBody, mGlass, mLight, mWheel].forEach((m) => m.dispose()); } };
 }

@@ -179,17 +179,17 @@ export class Wobbly3D {
       }
       for (const [g, c] of M) add(T, g.scale(ms, ms, 1).translate(mx, my, zf), c);
     }
-    const torso = mesh(T); torso.scale.set(0.84, 1, 0.84); this.body.add(torso);
+    const torso = mesh(T); torso.scale.set(0.76, 1, 0.8); this.body.add(torso);
     // arms (+ sleeves + mittens)
     for (const s of [-1, 1]) {
-      const g = new THREE.Group(); g.position.set(s * 1.95, 1.9, 0);
-      const A = pcs(); add(A, new THREE.CapsuleGeometry(0.55, 3.06, 6, 14).translate(0, -1.55, 0), sk);
-      const puff = k === "puffer" || k === "parka", rS = puff ? 0.74 : 0.68;
-      // the sleeve tube ends exactly at the equator of the shoulder cap, so the top is one rounded shape (no open rim, no flat top)
-      add(A, surf(-2.7, 0, [[-2.7, rS - 0.1], [-1.7, rS + 0.02], [0, rS]], 1, puff ? (y) => 0.12 * Math.pow(Math.abs(Math.sin((Math.PI * (y + 2.7)) / 0.9)), 0.6) : undefined), c);
-      add(A, ell(rS, 0.78, rS, 0, 0, 0), c);
-      if (tr) add(A, jit(ring(0.72, 0.72, -2.62, 0.22), 0.05), tr); else add(A, ring(0.7, 0.7, -2.65, 0.2), k === "knit" ? shade(c, 0.94) : "#2a2e38");
-      add(A, ring(0.64, 0.64, -2.95, 0.15), shade(o.mittens, 0.8)); add(A, ell(0.74, 0.92, 0.7, 0, -3.4, 0), o.mittens); add(A, ell(0.27, 0.42, 0.27, -s * 0.6, -3.05, 0.24), o.mittens);
+      const g = new THREE.Group(); g.position.set(s * 1.62, 1.9, 0);
+      const A = pcs(); add(A, new THREE.CapsuleGeometry(0.46, 2.9, 6, 14).translate(0, -1.85, 0), sk);
+      const puff = k === "puffer" || k === "parka", rS = puff ? 0.62 : 0.57, sh = -0.34;
+      // the sleeve tube ends exactly at the equator of the shoulder cap, so the top is one rounded shape (no open rim, no flat top); the cap sits low and close to the body so the shoulder slopes down from the neck instead of standing up like a pad
+      add(A, surf(-2.7, sh, [[-2.7, rS - 0.08], [-1.7, rS + 0.02], [sh, rS]], 1, puff ? (y) => 0.1 * Math.pow(Math.abs(Math.sin((Math.PI * (y + 2.7)) / 0.9)), 0.6) : undefined), c);
+      add(A, ell(rS, rS * 0.95, rS, 0, sh, 0), c);
+      if (tr) add(A, jit(ring(0.62, 0.62, -2.62, 0.2), 0.05), tr); else add(A, ring(0.6, 0.6, -2.65, 0.18), k === "knit" ? shade(c, 0.94) : "#2a2e38");
+      add(A, ring(0.55, 0.55, -2.95, 0.13), shade(o.mittens, 0.8)); add(A, ell(0.64, 0.84, 0.6, 0, -3.4, 0), o.mittens); add(A, ell(0.24, 0.38, 0.24, -s * 0.5, -3.05, 0.22), o.mittens);
       g.add(mesh(A)); this.body.add(g); this.arms.push(g);
     }
     // head + face + hat
