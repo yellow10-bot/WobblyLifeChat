@@ -383,7 +383,7 @@ export function startStreet(mount: HTMLElement): () => void {
           wall(P, 10, 7.2); counter(P, 10, 2.2); posts(P, 10, 7.2);
           P.push(gable(7.6, 2.4, 11, 0, 7.2, 0, "#b8352f"), gable(4.0, 1.5, 11.2, 0, 8.4, 0, snow), box(10.6, 0.9, 0.3, 0, 6.75, 3.75, "#f4efe6"), cyl(0.5, 0.5, 3.2, 3, 10.6, -1.6, "#2a2a33"), cyl(0.6, 0.6, 0.3, 3, 12.3, -1.6, snow));
           for (let g = 0; g < 7; g++) P.push(cyl(0.45, 0.4, 0.9, -4 + g * 1.3, 4.05, 2.2, g % 2 ? "#f6f9ff" : "#8b5a3c"));
-          P.push(box(3, 1.4, 0.25, 0, 6.2, 3.9, "#5a3a26")); L.push(box(2.4, 0.8, 0.2, 0, 6.2, 4.05, "#ffd88a"));
+          P.push(box(3, 1.2, 0.25, 0, 5.4, 3.9, "#5a3a26")); L.push(box(2.4, 0.7, 0.2, 0, 5.4, 4.05, "#ffd88a"));
           lantern(L, -4, 5.6, 2.8); lantern(L, 4, 5.6, 2.8);
           return [V3(-5.2, 7.6, 3.3), V3(5.2, 7.6, 3.3), V3(-5.2, 7.6, -3.3), V3(5.2, 7.6, -3.3), V3(0, 11, 0)];
         },
@@ -396,25 +396,25 @@ export function startStreet(mount: HTMLElement): () => void {
           for (let i = 0; i < 8; i++) { const x = -4 + i * 1.15, c = BULB_COLS[(i + si) % BULB_COLS.length]; P.push(cyl(0.04, 0.04, 1.2, x, 5.6, 3.3, "#aaaaaa", 4)); G.push({ p: V3(x, 4.7, 3.3), c, k: 1.5 }); }
           wreath(P, -2.6, 5.6, -2.6); wreath(P, 0, 5.6, -2.6); wreath(P, 2.6, 5.6, -2.6);
           for (let g = 0; g < 5; g++) P.push(sph(0.45, -3.6 + g * 1.8, 4.1, 2.2, goods[(g + si) % goods.length]));
-          lantern(L, 0, 5.8, 2.9);
           return [V3(-4.7, 6.3, 3.4), V3(4.7, 6.3, 3.4), V3(-4.7, 8.2, -3.3), V3(4.7, 8.2, -3.3)];
         },
         // 2 toy booth: red flat roof, nutcrackers on the counter, teddies on a shelf
         (P, L, G, si) => {
           wall(P, 10, 7.4); counter(P, 10, 2.2); posts(P, 10, 7.4);
           P.push(box(11, 0.5, 7.4, 0, 7.65, 0, "#c23b3b"), box(10.6, 0.7, 7.0, 0, 8.25, 0, snow), box(10.6, 0.9, 0.3, 0, 6.9, 3.75, "#f4efe6"));
-          for (let g = 0; g < 5; g++) { const x = -3.6 + g * 1.8, c = ["#c23b3b", "#2d5f9a", "#2f7d4f", "#c23b3b", "#2d5f9a"][(g + si) % 5]; P.push(box(0.9, 1.8, 0.9, x, 4.4, 2.2, c), sph(0.5, x, 5.6, 2.2, "#f0d2a8"), box(0.8, 0.7, 0.8, x, 6.2, 2.2, "#2a2a33")); }
+          for (let g = 0; g < 5; g++) { const x = -3.2 + g * 1.6, c = ["#c23b3b", "#2d5f9a", "#2f7d4f", "#c23b3b", "#2d5f9a"][(g + si) % 5]; P.push(box(0.9, 1.8, 0.9, x, 4.4, 2.2, c), sph(0.5, x, 5.6, 2.2, "#f0d2a8"), box(0.8, 0.7, 0.8, x, 6.2, 2.2, "#2a2a33")); }
           P.push(box(9, 0.3, 1.4, 0, 5.2, -2.3, wood)); for (let g = 0; g < 6; g++) P.push(sph(0.55, -3.8 + g * 1.5, 5.9, -2.3, g % 2 ? "#b07a4a" : "#d9b48a"));
-          L.push(box(3, 0.9, 0.2, 0, 6.3, 3.95, "#ffd88a")); lantern(L, -4.6, 5.6, 2.8); lantern(L, 4.6, 5.6, 2.8);
+          L.push(box(3, 0.8, 0.2, 0, 5.9, 3.95, "#ffd88a")); lantern(L, -4.2, 5.6, 2.8); lantern(L, 4.2, 5.6, 2.8);
           return [V3(-5.5, 7.8, 3.7), V3(5.5, 7.8, 3.7), V3(-5.5, 7.8, -3.7), V3(5.5, 7.8, -3.7)];
         },
         // 3 big hip-roofed gift hall with shelves of presents
         (P, L, G, si) => {
           wall(P, 11, 7.6); counter(P, 11, 2.2); posts(P, 11, 7.6);
           P.push(paint(new THREE.ConeGeometry(8.4, 3.6, 4).rotateY(Math.PI / 4).scale(1, 1, 0.72).translate(0, 9.4, 0), "#2d5f9a"), paint(new THREE.ConeGeometry(4.4, 2.1, 4).rotateY(Math.PI / 4).scale(1, 1, 0.72).translate(0, 10.9, 0), snow));
-          for (let r = 0; r < 2; r++) for (let g = 0; g < 6; g++) { const c = goods[(g + r * 2 + si) % goods.length], w = 1.1 + ((g + r) % 2) * 0.4; P.push(box(w, w, w, -4.2 + g * 1.7, 3.6 + w / 2 + r * 0, 2.2 - r * 0.0, c), box(w + 0.1, 0.18, 0.25, -4.2 + g * 1.7, 3.6 + w, 2.2, "#f2c14e")); }
-          for (let g = 0; g < 5; g++) P.push(box(1.2, 1.2, 1.2, -4 + g * 2, 6.2, -2.6, goods[(g + si + 1) % goods.length]));
-          wreath(P, 0, 5.2, 3.2); lantern(L, -4.6, 5.6, 2.8); lantern(L, 4.6, 5.6, 2.8);
+          for (let g = 0; g < 6; g++) { const w = 1.1 + (g % 2) * 0.4, x = -4.2 + g * 1.7; P.push(box(w, w, w, x, 3.6 + w / 2, 2.2, goods[(g + si) % goods.length]), box(w + 0.1, 0.18, 0.25, x, 3.6 + w * 0.5, 2.2, "#f2c14e"), box(0.8, 0.8, 0.8, x, 3.6 + w + 0.4, 2.2, goods[(g + si + 3) % goods.length])); }
+          P.push(box(10.4, 0.3, 1.2, 0, 5.75, -2.4, wood));
+          for (let g = 0; g < 5; g++) P.push(box(1.2, 1.2, 1.2, -4 + g * 2, 6.5, -2.4, goods[(g + si + 1) % goods.length]));
+          wreath(P, 0, 5.6, 3.5); lantern(L, -4.6, 5.6, 2.8); lantern(L, 4.6, 5.6, 2.8);
           return [V3(-5.7, 7.6, 3.3), V3(5.7, 7.6, 3.3), V3(-5.7, 7.6, -3.3), V3(5.7, 7.6, -3.3), V3(0, 11.2, 0)];
         },
         // 4 sausage grill booth: green gabled roof, stovepipe, glowing grill, buns
@@ -423,9 +423,9 @@ export function startStreet(mount: HTMLElement): () => void {
           P.push(gable(7.6, 2.4, 11, 0, 7, 0, "#2f6f4f"), gable(4.0, 1.5, 11.2, 0, 8.2, 0, snow), box(10.6, 0.9, 0.3, 0, 6.6, 3.75, "#f4efe6"), cyl(0.5, 0.5, 3.2, -3, 10.4, -1.6, "#2a2a33"), cyl(0.6, 0.6, 0.3, -3, 12.1, -1.6, snow));
           P.push(box(3.2, 1.0, 1.7, -2, 4.1, 2.2, "#2a2a33")); L.push(box(2.8, 0.15, 1.3, -2, 4.65, 2.2, "#ff7a2a"));
           for (let g = 0; g < 4; g++) P.push(slab(1.8, 0.28, 0.28, -2.6 + (g % 2) * 1.2, 4.85, 1.8 + (g >> 1) * 0.7, "#a0522d"));
-          for (let g = 0; g < 4; g++) P.push(box(1.2, 0.5, 0.8, 2.0 + (g % 2) * 1.4, 3.85 + (g >> 1) * 0.5 + 0.4, 2.2, "#d9b48a"));
+          for (let g = 0; g < 4; g++) P.push(box(1.2, 0.5, 0.8, 1.6 + (g % 2) * 1.4, 3.85 + (g >> 1) * 0.5, 2.2, "#d9b48a"));
           P.push(box(2.6, 1.6, 0.2, 3.4, 5.6, -2.6, "#23262f")); L.push(box(2.0, 0.2, 0.15, 3.4, 5.9, -2.45, "#f6f9ff"));
-          lantern(L, -4.6, 5.4, 2.8); lantern(L, 4.6, 5.4, 2.8);
+          lantern(L, -4.2, 5.4, 2.8); lantern(L, 4.2, 5.4, 2.8);
           return [V3(-5.2, 7.2, 3.3), V3(5.2, 7.2, 3.3), V3(-5.2, 7.2, -3.3), V3(5.2, 7.2, -3.3), V3(0, 10.8, 0)];
         },
         // 5 scarf and hat booth: blue striped awning, scarves hanging down, hats on the counter
@@ -436,8 +436,8 @@ export function startStreet(mount: HTMLElement): () => void {
           P.push(box(9.4, 0.3, 0.3, 0, 6.2, 3.5, snow));
           for (let i = 0; i < 8; i++) P.push(box(0.7, 2.6 + (i % 3) * 0.5, 0.12, -4 + i * 1.15, 4.7 - (i % 3) * 0.25, 3.3, [ "#c23b3b", "#2f7d4f", "#f4efe6", "#f2c14e"][(i + si) % 4]));
           for (let g = 0; g < 5; g++) P.push(sph(0.6, -3.6 + g * 1.8, 4.2, 2.2, goods[(g + si) % goods.length]));
-          for (let g = 0; g < 4; g++) P.push(box(1.4, 0.9, 1.0, -3 + g * 2, 6.4, -2.6, goods[(g + si + 2) % goods.length]));
-          lantern(L, 0, 5.8, 2.9);
+          P.push(box(9, 0.3, 1.2, 0, 5.8, -2.4, wood));
+          for (let g = 0; g < 4; g++) P.push(box(1.4, 0.9, 1.0, -3 + g * 2, 6.4, -2.4, goods[(g + si + 2) % goods.length]));
           return [V3(-4.7, 6.3, 3.4), V3(4.7, 6.3, 3.4), V3(-4.7, 8.2, -3.3), V3(4.7, 8.2, -3.3)];
         },
         // 6 candy house: pink icing roof, candy-cane posts, jars of sweets
@@ -447,8 +447,8 @@ export function startStreet(mount: HTMLElement): () => void {
           for (const px of [-4.4, 4.4]) P.push(box(0.5, 6.4, 0.5, px, 3.2, -3, dark));
           P.push(gable(7.4, 2.6, 10.6, 0, 6.5, 0, "#e98fab"), gable(4.6, 1.4, 10.8, 0, 7.8, 0, "#fdf4f6"));
           for (let i = 0; i < 6; i++) P.push(sph(0.5, -4.4 + i * 1.76, 6.65, 3.5, goods[(i + si) % goods.length]));
-          for (let i = 0; i < 6; i++) P.push(cyl(0.65, 0.65, 1.3, -3.7 + i * 1.5, 4.15, 2.2, "#f9e4a8", 8), sph(0.5, -3.7 + i * 1.5, 5.2, 2.2, goods[(i + si + 2) % goods.length]));
-          lantern(L, 0, 5.6, 3.0);
+          for (let i = 0; i < 6; i++) P.push(cyl(0.55, 0.55, 1.3, -3.25 + i * 1.3, 4.25, 2.2, "#f9e4a8", 8), sph(0.42, -3.25 + i * 1.3, 5.1, 2.2, goods[(i + si + 2) % goods.length]));
+          L.push(box(3, 1.0, 0.2, 0, 5.2, -2.7, "#ffd88a"));
           return [V3(-4.4, 6.6, 3.2), V3(4.4, 6.6, 3.2), V3(-4.4, 6.6, -3.2), V3(4.4, 6.6, -3.2), V3(0, 9.6, 0)];
         },
         // 7 mulled wine: low dark roof with snow, steaming cauldron, barrels and a garland
@@ -456,10 +456,10 @@ export function startStreet(mount: HTMLElement): () => void {
           wall(P, 10, 6.6); counter(P, 10, 2.2); posts(P, 10, 6.6);
           P.push(box(11, 0.5, 7.4, 0, 6.9, 0, "#3b3b4a"), box(10.6, 0.7, 7.0, 0, 7.5, 0, snow), box(10.4, 0.5, 0.5, 0, 6.3, 3.7, "#2f7a4f"));
           for (let i = 0; i < 9; i++) G.push({ p: V3(-4.8 + i * 1.2, 6.0, 3.95), c: i % 2 ? "#d63a4d" : "#ffd24a", k: 1.1 });
-          P.push(cyl(1.9, 1.5, 2.0, -1.6, 4.6, 2.2, "#2a2a33", 12)); L.push(cyl(1.7, 1.7, 0.15, -1.6, 5.65, 2.2, "#ff7a2a", 12));
-          for (let g = 0; g < 5; g++) P.push(cyl(0.4, 0.35, 0.8, 1.2 + g * 0.8, 3.95, 2.2, "#f6f9ff"));
-          for (const [bx, by] of [[-6.3, 1.1], [-6.3, 3.3], [-7.6, 1.1]] as number[][]) P.push(cyl(1.1, 1.1, 2.1, bx, by, 1.4, "#7d5233"), cyl(1.15, 1.15, 0.2, bx, by + 0.6, 1.4, "#3a3a44"));
-          lantern(L, -4.4, 5.4, 3.0); lantern(L, 4.4, 5.4, 3.0);
+          P.push(cyl(1.2, 1.0, 2.0, -1.6, 4.6, 2.2, "#2a2a33", 12)); L.push(cyl(1.05, 1.05, 0.15, -1.6, 5.65, 2.2, "#ff7a2a", 12));
+          for (let g = 0; g < 5; g++) P.push(cyl(0.34, 0.3, 0.8, 1.2 + g * 0.75, 4.0, 2.2, "#f6f9ff"));
+          for (const [bx, by] of [[0.6, 1.1], [3.0, 1.1], [1.8, 3.3]] as number[][]) P.push(cyl(1.1, 1.1, 2.1, -6.3, by, bx, "#7d5233"), cyl(1.15, 1.15, 0.2, -6.3, by + 0.6, bx, "#3a3a44"));
+          lantern(L, -4.2, 5.4, 3.0); lantern(L, 4.2, 5.4, 3.0);
           return [V3(-5.5, 7.4, 3.7), V3(5.5, 7.4, 3.7), V3(-5.5, 7.4, -3.7), V3(5.5, 7.4, -3.7)];
         },
       ];
