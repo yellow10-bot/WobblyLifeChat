@@ -84,7 +84,7 @@ function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vect
   L.push(box(W_ - 2 * T, 0.3, D_ - 2 * T, 0, H_ - 0.15, 0, ceil));
   // the walk up to the door: stone stoop under the porch, steps down, paved path with joints and edging, ramp onto the sidewalk
   {
-    const stone = "#8e98ab", snow = "#eef3fb", joint = "#68718a", slabC = "#c2c9d6", PS = 15.4, PE = 20.5, PY0 = 0.1, PY1 = 0.4, th = Math.atan2(PY1 - PY0, PE - PS), cs = Math.cos(th);
+    const stone = "#8e98ab", snow = "#eef3fb", joint = "#68718a", slabC = "#c2c9d6", PS = 15.4, PE = SW0 + HB, PY0 = 0.1, PY1 = 0.4, th = Math.atan2(PY1 - PY0, PE - PS), cs = Math.cos(th);
     const py = (z: number) => PY0 + (z - PS) * Math.tan(th);                       // surface height of the path at distance z
     const tilt = (w: number, h: number, d: number, x: number, z: number, lift: number, c: string) => paint(new THREE.BoxGeometry(w, h, d).rotateX(-th).translate(x, py(z) + lift - (h / 2) * cs, z), c);
     L.push(box(8.2, 1.0, 2.7, 0, 0.5, hd + 0.6 + 1.35 - 0.1, stone), box(8.2, 0.06, 2.7, 0, 1.03, hd + 0.6 + 1.35 - 0.1, snow));           // stoop
@@ -93,7 +93,8 @@ function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vect
     L.push(box(6.0, 0.34, 1.15, 0, 0.17, 14.93, stone), box(6.0, 0.06, 1.15, 0, 0.37, 14.93, snow));                                      // lower step
     L.push(tilt(6.0, 0.6, PE - PS, 0, (PS + PE) / 2, 0, joint));                                                                           // path bed (the joints show through)
     const flag = [slabC, "#b6bece", "#cdd3df", "#bcc4d3"];
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) L.push(tilt(1.25, 0.5, 1.2, -2.055 + c * 1.37, PS + 0.64 + r * 1.28, 0.05, flag[(r * 3 + c * 5 + idx) % 4]));   // square flagstones
+    const nr = Math.max(1, Math.round((PE - PS) / 1.28)), pitch = (PE - PS) / nr;
+    for (let r = 0; r < nr; r++) for (let c = 0; c < 4; c++) L.push(tilt(1.25, 0.5, pitch - 0.1, -2.055 + c * 1.37, PS + pitch * (r + 0.5), 0.05, flag[(r * 3 + c * 5 + idx) % 4]));   // square flagstones
     for (const sx of [-1, 1]) L.push(tilt(0.5, 0.6, PE - PS, sx * 3.0, (PS + PE) / 2, 0.14, stone));                                      // edging
   }
   // chimney: brick stack standing proud of the roof on the street side of the ridge, with a snow cap
@@ -142,8 +143,8 @@ const dir = new THREE.Vector3(1, 0, -0.2).normalize(), SP = 42, X0 = -52, Z0 = -
 const nrm = new THREE.Vector3(-dir.z, 0, dir.x); if (nrm.z < 0) nrm.negate();
 const yaw = Math.atan2(nrm.x, nrm.z);
 const at = (t: number, off: number) => new THREE.Vector3(X0 + dir.x * t + nrm.x * off, 0, Z0 + dir.z * t + nrm.z * off);
-const WALK_OFF = 24.5;                 // middle of the pavement
-const SW_H = 0.4, SW0 = 20.5, SW1 = 29.5;   // sidewalk height and where it starts / ends across the street
+const WALK_OFF = 23.3;                 // middle of the pavement
+const SW_H = 0.4, SW0 = 17, SW1 = 29.5, HB = 3.5;   // HB: how far the houses are set back from the street line to make room for the wider sidewalk   // sidewalk height and where it starts / ends across the street
 const RW0 = 47, RW1 = 50.4;                 // the slim sidewalk on the market side of the road
 const FURN_L = 28.2, FURN_R = 48.3;         // one straight line for lamp posts and signs on each side (1.3 in from the kerb)
 const sm01 = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -226,7 +227,7 @@ export function startStreet(mount: HTMLElement): () => void {
       let r3 = 11; const q = () => ((r3 = (r3 * 16807) % 2147483647) / 2147483647);
       for (let i = 0; i < 160; i++) { cx.fillStyle = q() < 0.5 ? "rgba(255,255,255,0.45)" : "rgba(150,160,180,0.22)"; cx.fillRect(q() * 128, q() * 128, 2 + q() * 4, 2 + q() * 3); }
       cx.fillStyle = "#9ca6b7"; cx.fillRect(0, 0, 128, 4); cx.fillRect(0, 0, 4, 128);
-      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(12000 / 4.5, 2); tex.anisotropy = 4;
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(12000 / 4.5, (SW1 - SW0) / 4.5); tex.anisotropy = 4;
       const top = new THREE.MeshLambertMaterial({ map: tex }), kerb = new THREE.MeshLambertMaterial({ color: "#8a93a6" });
       const geo = new THREE.BoxGeometry(12000, SW_H, SW1 - SW0), m = new THREE.Mesh(geo, [kerb, kerb, top, kerb, kerb, kerb]); m.position.y = SW_H / 2;
       const g = new THREE.Group(); g.add(m); g.rotation.y = Math.atan2(-dir.z, dir.x); const p = at(3500, (SW0 + SW1) / 2); p.y = 0; g.position.copy(p); sc.add(g); disposables.push(geo, top, kerb, tex);
@@ -299,7 +300,7 @@ export function startStreet(mount: HTMLElement): () => void {
     disposables.push(lampGeo, lampBulb);
     const houseList = low ? NH - 2 : NH;
     for (let i = 0; i < houseList; i++) {
-      const { g, chimney } = house(walls[i % walls.length], i); g.userData.house = i; g.userData.chimney = chimney; g.position.copy(at(i * SP, 0)); g.rotation.y = yaw; sc.add(g);
+      const { g, chimney } = house(walls[i % walls.length], i); g.userData.house = i; g.userData.chimney = chimney; g.position.copy(at(i * SP, -HB)); g.rotation.y = yaw; sc.add(g);
       g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) disposables.push(m.geometry); });
       const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.copy(at(i * SP + SP / 2, FURN_L)); l.position.y = SW_H; l.rotation.y = yaw; if (i % 2 === 0) { sc.add(l); poles.push({ x: l.position.x, z: l.position.z, r: 0.8 }); }
     }
