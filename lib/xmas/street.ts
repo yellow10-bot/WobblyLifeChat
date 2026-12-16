@@ -82,6 +82,19 @@ function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vect
   L.push(box(W_ - 2 * T, 0.5, D_ - 2 * T, 0, BASE + FH, 0, "#d8c19a"));
   L.push(gable(D_ + 3, 9, W_ + 3, 0, H_, 0, "#2c3040"), snowRoof(W_ + 2.4, H_));
   L.push(box(W_ - 2 * T, 0.3, D_ - 2 * T, 0, H_ - 0.15, 0, ceil));
+  // the walk up to the door: stone stoop under the porch, steps down, paved path with joints and edging, ramp onto the sidewalk
+  {
+    const stone = "#8e98ab", snow = "#eef3fb", joint = "#7f786c", slabC = "#d3c6ad", PS = 15.4, PE = 20.5, PY0 = 0.1, PY1 = 0.4, th = Math.atan2(PY1 - PY0, PE - PS), cs = Math.cos(th);
+    const py = (z: number) => PY0 + (z - PS) * Math.tan(th);                       // surface height of the path at distance z
+    const tilt = (w: number, h: number, d: number, x: number, z: number, lift: number, c: string) => paint(new THREE.BoxGeometry(w, h, d).rotateX(-th).translate(x, py(z) + lift - (h / 2) * cs, z), c);
+    L.push(box(8.2, 1.0, 2.7, 0, 0.5, hd + 0.6 + 1.35 - 0.1, stone), box(8.2, 0.06, 2.7, 0, 1.03, hd + 0.6 + 1.35 - 0.1, snow));           // stoop
+    for (const sx of [-1, 1]) L.push(box(0.9, 0.8, 0.9, sx * 3.6, 1.4, hd + 2.8, stone));                                                  // plinths under the porch posts
+    L.push(box(6.4, 0.68, 1.15, 0, 0.34, 13.78, stone), box(6.4, 0.06, 1.15, 0, 0.71, 13.78, snow));                                      // top step
+    L.push(box(6.0, 0.34, 1.15, 0, 0.17, 14.93, stone), box(6.0, 0.06, 1.15, 0, 0.37, 14.93, snow));                                      // lower step
+    L.push(tilt(6.0, 0.6, PE - PS, 0, (PS + PE) / 2, 0, joint));                                                                           // path bed (the joints show through)
+    for (let r = 0; r < 4; r++) for (const sx of [-1, 1]) L.push(tilt(2.5, 0.5, 1.16, sx * 1.45, PS + 0.6 + r * 1.28, 0.05, slabC));          // paving slabs
+    for (const sx of [-1, 1]) L.push(tilt(0.5, 0.6, PE - PS, sx * 3.0, (PS + PE) / 2, 0.14, stone));                                      // edging
+  }
   // chimney: brick stack standing proud of the roof on the street side of the ridge, with a snow cap
   const cx = idx % 2 === 0 ? -9 : 9, cz = 2.2, cy0 = H_ + 2, ctop = H_ + 14.5;
   L.push(box(4.4, ctop - cy0, 4.4, cx, (cy0 + ctop) / 2, cz, "#8f4a3c"));
@@ -227,7 +240,6 @@ export function startStreet(mount: HTMLElement): () => void {
     for (const t of [520, 690, 838]) strip(t, -110, t, -330, 12, roadMat, 0.07, true);   // streets between the skyscrapers
     for (const t of [620, 800]) { strip(t, -98, t, 22, 12, roadMat, 0.07, true); strip(t, 47, t, 97, 12, roadMat, 0.07, true); }   // streets inside the big city blocks
     strip(440, -38, 1000, -38, 12, roadMat, 0.07, true);
-    for (let i = 0; i < NH; i++) strip(i * SP, 10.5, i * SP, 21, 5, pathMat, 0.045);      // walkway from each front door to the pavement
     // ---- a proper road: edge lines, double yellow centre line, a zebra crosswalk with stop lines and warning signs
     const CT = 42, LANE_NEAR = 42.5, LANE_FAR = 33.5;       // crosswalk position along the street; lane centres (cars drive on the right)
     const blink: THREE.Mesh[] = [];
