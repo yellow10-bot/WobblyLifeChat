@@ -119,7 +119,7 @@ export class Wobbly3D {
     const H = pcs(), hy = 2.35;
     const skull = ell(2.86, 2.6, 2.55, 0, hy, 0); { const p = skull.getAttribute("position"); for (let i = 0; i < p.count; i++) if (p.getY(i) < hy) p.setY(i, hy + (p.getY(i) - hy) * 0.8); skull.computeVertexNormals(); }
     add(H, skull, sk, true);
-    for (const s of [-1, 1]) { add(H, ell(0.42, 0.42, 0.2, s * 1.5, hy - 0.3, 2.13, s * 0.45), "#0b0b10", true); }
+    for (const s of [-1, 1]) { add(H, ell(0.42, 0.42, 0.2, s * 1.5, hy - 0.3, 2.13, s * 0.45), "#0b0b10"); }
     const h = o.hat;
     if (h?.kind === "beanie") {
       const st = h.stripe ? { c2: h.stripe, f: (_x: number, y: number) => Math.floor((y - hy) / 0.5) % 2 === 0 } : undefined;
