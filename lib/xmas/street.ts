@@ -84,7 +84,7 @@ function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vect
   L.push(box(W_ - 2 * T, 0.3, D_ - 2 * T, 0, H_ - 0.15, 0, ceil));
   // the walk up to the door: stone stoop under the porch, steps down, paved path with joints and edging, ramp onto the sidewalk
   {
-    const stone = "#8e98ab", snow = "#eef3fb", joint = "#7f786c", slabC = "#d3c6ad", PS = 15.4, PE = 20.5, PY0 = 0.1, PY1 = 0.4, th = Math.atan2(PY1 - PY0, PE - PS), cs = Math.cos(th);
+    const stone = "#8e98ab", snow = "#eef3fb", joint = "#68718a", slabC = "#c2c9d6", PS = 15.4, PE = 20.5, PY0 = 0.1, PY1 = 0.4, th = Math.atan2(PY1 - PY0, PE - PS), cs = Math.cos(th);
     const py = (z: number) => PY0 + (z - PS) * Math.tan(th);                       // surface height of the path at distance z
     const tilt = (w: number, h: number, d: number, x: number, z: number, lift: number, c: string) => paint(new THREE.BoxGeometry(w, h, d).rotateX(-th).translate(x, py(z) + lift - (h / 2) * cs, z), c);
     L.push(box(8.2, 1.0, 2.7, 0, 0.5, hd + 0.6 + 1.35 - 0.1, stone), box(8.2, 0.06, 2.7, 0, 1.03, hd + 0.6 + 1.35 - 0.1, snow));           // stoop
@@ -92,7 +92,8 @@ function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vect
     L.push(box(6.4, 0.68, 1.15, 0, 0.34, 13.78, stone), box(6.4, 0.06, 1.15, 0, 0.71, 13.78, snow));                                      // top step
     L.push(box(6.0, 0.34, 1.15, 0, 0.17, 14.93, stone), box(6.0, 0.06, 1.15, 0, 0.37, 14.93, snow));                                      // lower step
     L.push(tilt(6.0, 0.6, PE - PS, 0, (PS + PE) / 2, 0, joint));                                                                           // path bed (the joints show through)
-    for (let r = 0; r < 4; r++) for (const sx of [-1, 1]) L.push(tilt(2.5, 0.5, 1.16, sx * 1.45, PS + 0.6 + r * 1.28, 0.05, slabC));          // paving slabs
+    const flag = [slabC, "#b6bece", "#cdd3df", "#bcc4d3"];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) L.push(tilt(1.25, 0.5, 1.2, -2.055 + c * 1.37, PS + 0.64 + r * 1.28, 0.05, flag[(r * 3 + c * 5 + idx) % 4]));   // square flagstones
     for (const sx of [-1, 1]) L.push(tilt(0.5, 0.6, PE - PS, sx * 3.0, (PS + PE) / 2, 0.14, stone));                                      // edging
   }
   // chimney: brick stack standing proud of the roof on the street side of the ridge, with a snow cap
