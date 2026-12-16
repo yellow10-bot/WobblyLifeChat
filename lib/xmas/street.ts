@@ -129,6 +129,7 @@ const nrm = new THREE.Vector3(-dir.z, 0, dir.x); if (nrm.z < 0) nrm.negate();
 const yaw = Math.atan2(nrm.x, nrm.z);
 const at = (t: number, off: number) => new THREE.Vector3(X0 + dir.x * t + nrm.x * off, 0, Z0 + dir.z * t + nrm.z * off);
 const WALK_OFF = 24.5;                 // middle of the pavement
+const SW_H = 0.4, SW0 = 20.5, SW1 = 29.5;   // sidewalk height and where it starts / ends across the street
 
 // ---------------------------------------------------------------- calm Wobblys
 type Slot = { x: number; z: number; face: number; group: number };
@@ -196,9 +197,21 @@ export function startStreet(mount: HTMLElement): () => void {
     disposables.push(groundMat, ground.geometry);
 
     // pavement + road, running out to the horizon
-    for (const [w, off, c, y] of [[9, 25, "#cfd8e6", 0.04], [18, 38, "#9aa5ba", 0.05]] as [number, number, string, number][]) {
-      const geo = new THREE.PlaneGeometry(12000, w), mat = new THREE.MeshLambertMaterial({ color: c }), m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2;
-      const g = new THREE.Group(); g.add(m); g.rotation.y = Math.atan2(-dir.z, dir.x); const p = at(3500, off); p.y = y; g.position.copy(p); sc.add(g); disposables.push(geo, mat);
+    {
+      const geo = new THREE.PlaneGeometry(12000, 18), mat = new THREE.MeshLambertMaterial({ color: "#9aa5ba" }), m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2;
+      const g = new THREE.Group(); g.add(m); g.rotation.y = Math.atan2(-dir.z, dir.x); const p = at(3500, 38); p.y = 0.05; g.position.copy(p); sc.add(g); disposables.push(geo, mat);
+    }
+    // a real sidewalk: a raised concrete slab with paving joints and a stone kerb along the road
+    {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 128; const cx = cv.getContext("2d")!;
+      cx.fillStyle = "#d5dce8"; cx.fillRect(0, 0, 128, 128);
+      let r3 = 11; const q = () => ((r3 = (r3 * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 160; i++) { cx.fillStyle = q() < 0.5 ? "rgba(255,255,255,0.45)" : "rgba(150,160,180,0.22)"; cx.fillRect(q() * 128, q() * 128, 2 + q() * 4, 2 + q() * 3); }
+      cx.fillStyle = "#9ca6b7"; cx.fillRect(0, 0, 128, 4); cx.fillRect(0, 0, 4, 128);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(12000 / 4.5, 2); tex.anisotropy = 4;
+      const top = new THREE.MeshLambertMaterial({ map: tex }), kerb = new THREE.MeshLambertMaterial({ color: "#8a93a6" });
+      const geo = new THREE.BoxGeometry(12000, SW_H, SW1 - SW0), m = new THREE.Mesh(geo, [kerb, kerb, top, kerb, kerb, kerb]); m.position.y = SW_H / 2;
+      const g = new THREE.Group(); g.add(m); g.rotation.y = Math.atan2(-dir.z, dir.x); const p = at(3500, (SW0 + SW1) / 2); p.y = 0; g.position.copy(p); sc.add(g); disposables.push(geo, top, kerb, tex);
     }
     // side roads: a cross road at the end of the houses, a road along the front of the city, streets between the skyscrapers, and a path to every front door
     const roadMat = new THREE.MeshLambertMaterial({ color: "#7b869c" }), pathMat = new THREE.MeshLambertMaterial({ color: "#cfd8e6" }), lineMat = new THREE.MeshBasicMaterial({ color: "#e8edf6", transparent: true, opacity: 0.55 });
@@ -238,8 +251,8 @@ export function startStreet(mount: HTMLElement): () => void {
       const rm = new THREE.Mesh(mergeGeometries(ML)!, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       rm.frustumCulled = false; sc.add(rm); disposables.push(rm.geometry, rm.material as THREE.Material);
       // warning signs on both kerbs
-            for (const [t, o, s2] of [[CT - 4.6, 29.9, 1], [CT + 4.6, 47.6, -1]] as [number, number, number][]) {
-        const p = at(t, o), g = new THREE.Group();
+            for (const [t, o, s2] of [[CT - 4.6, 28.9, 1], [CT + 4.6, 47.6, -1]] as [number, number, number][]) {
+        const p = at(t, o), g = new THREE.Group(); if (s2 > 0) p.y = SW_H;
         const parts: THREE.BufferGeometry[] = [box(0.3, 10, 0.3, 0, 5, 0, "#4a4f5a"), box(0.22, 3.4, 3.4, 0, 9.0, 0, "#f6f9ff"), box(0.3, 3.0, 3.0, 0, 9.0, 0, "#2a5fb5"),
           paint(new THREE.SphereGeometry(0.42, 8, 6).translate(0.2, 9.9, 0.1), "#f6f9ff"), box(0.28, 1.2, 0.7, 0.2, 8.9, 0.1, "#f6f9ff"), box(0.28, 1.0, 0.25, 0.2, 7.95, -0.3, "#f6f9ff"), box(0.28, 1.0, 0.25, 0.2, 7.95, 0.45, "#f6f9ff"), box(0.28, 0.25, 1.0, 0.2, 9.05, -0.55, "#f6f9ff"), box(0.28, 0.25, 1.0, 0.2, 9.05, 0.75, "#f6f9ff"),
           box(0.3, 0.5, 2.0, 0, 11.4, 0, "#2a2d36")];
@@ -256,7 +269,7 @@ export function startStreet(mount: HTMLElement): () => void {
     for (let i = 0; i < houseList; i++) {
       const { g, chimney } = house(walls[i % walls.length], i); g.userData.house = i; g.userData.chimney = chimney; g.position.copy(at(i * SP, 0)); g.rotation.y = yaw; sc.add(g);
       g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) disposables.push(m.geometry); });
-      const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.copy(at(i * SP + SP / 2, 28.5)); sc.add(l);
+      const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.copy(at(i * SP + SP / 2, 28.5)); l.position.y = SW_H; if (i % 2 === 0) sc.add(l);
     }
     // festive string lights on every house + a puff of smoke from each chimney
     const spots = bulbSpots(), nb = spots.length * houseList;
@@ -806,7 +819,8 @@ export function startStreet(mount: HTMLElement): () => void {
       w.head.rotation.y = hy; w.head.rotation.x = hx;
       w.body.position.y = baseBodyY + Math.abs(sw) * 0.36 * walkAmt + breath * 0.1 * (1 - walkAmt);
       w.body.rotation.z = sw * 0.05 * walkAmt; w.body.rotation.x = 0.04 * walkAmt;
-      w.root.position.set(k.x, 0, k.z); w.root.rotation.y = k.heading;
+      { const off = (k.x - X0) * nrm.x + (k.z - Z0) * nrm.z, su = THREE.MathUtils.smoothstep(off, SW0 - 0.5, SW0 + 0.3) * (1 - THREE.MathUtils.smoothstep(off, SW1 - 0.2, SW1 + 0.6)); w.root.position.set(k.x, su * SW_H, k.z); }
+      w.root.rotation.y = k.heading;
     };
 
     // ---------------- camera
