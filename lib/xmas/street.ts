@@ -811,25 +811,20 @@ export function startStreet(mount: HTMLElement): () => void {
 
     // ---------------- camera
     const camera = new THREE.PerspectiveCamera(58, 1, 1, 9000);
-    const rig = { off: 62, fov: 58, y: 21, lt: 150, ly: 12, lo: 20, sway: reduce ? 0 : 1 };
-    const sway = { px: 0, py: 0, tx: 0, ty: 0 };
+    const rig = { off: 62, fov: 58, y: 21, lt: 150, ly: 12, lo: 20 };
     const resize = () => {
       const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight;
       renderer.setSize(w, h, false); camera.aspect = w / h;
       const a = camera.aspect, k = THREE.MathUtils.clamp((1.3 - a) / 0.8, 0, 1);    // 0 = wide screen, 1 = tall phone
-      const L = THREE.MathUtils.lerp; rig.fov = L(58, 66, k); rig.off = L(62, 40, k); rig.y = L(21, 15, k); rig.lt = L(150, 70, k); rig.ly = L(12, 9, k); rig.lo = L(20, 26, k); rig.sway = reduce ? 0 : THREE.MathUtils.lerp(1, 0.4, k);
+      const L = THREE.MathUtils.lerp; rig.fov = L(58, 66, k); rig.off = L(62, 40, k); rig.y = L(21, 15, k); rig.lt = L(150, 70, k); rig.ly = L(12, 9, k); rig.lo = L(20, 26, k);
       camera.fov = rig.fov; camera.updateProjectionMatrix();
     };
     resize();
     window.addEventListener("resize", resize); cleanup.push(() => window.removeEventListener("resize", resize));
-    if (!reduce) {
-      const onMove = (e: PointerEvent) => { sway.tx = (e.clientX / window.innerWidth - 0.5) * 2; sway.ty = (e.clientY / window.innerHeight - 0.5) * 2; };
-      window.addEventListener("pointermove", onMove); cleanup.push(() => window.removeEventListener("pointermove", onMove));
-    }
     const place = (t: number) => {
-      const s = 1 - Math.exp(-0.06 * 60 * 0.016); sway.px += (sway.tx - sway.px) * s; sway.py += (sway.ty - sway.py) * s;
-      const p = at(-2 + (Math.sin(t * 0.08) * 3 + sway.px * 5) * rig.sway, rig.off);
-      camera.position.set(p.x, rig.y + (Math.sin(t * 0.06) * 0.5 - sway.py * 1.2) * rig.sway, p.z);
+      void t;                                   // the camera stays put: no drifting and no following the mouse
+      const p = at(-2, rig.off);
+      camera.position.set(p.x, rig.y, p.z);
       const lk = at(rig.lt, rig.lo); camera.lookAt(lk.x, rig.ly, lk.z); camera.updateMatrixWorld();
     };
 
