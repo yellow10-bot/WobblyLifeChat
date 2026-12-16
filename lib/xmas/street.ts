@@ -144,6 +144,10 @@ const yaw = Math.atan2(nrm.x, nrm.z);
 const at = (t: number, off: number) => new THREE.Vector3(X0 + dir.x * t + nrm.x * off, 0, Z0 + dir.z * t + nrm.z * off);
 const WALK_OFF = 24.5;                 // middle of the pavement
 const SW_H = 0.4, SW0 = 20.5, SW1 = 29.5;   // sidewalk height and where it starts / ends across the street
+const RW0 = 47, RW1 = 50.4;                 // the slim sidewalk on the market side of the road
+const FURN_L = 28.2, FURN_R = 48.3;         // one straight line for lamp posts and signs on each side (1.3 in from the kerb)
+const sm01 = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+const sideLift = (off: number) => Math.max(sm01(SW0 - 0.5, SW0 + 0.3, off) * (1 - sm01(SW1 - 0.2, SW1 + 0.6, off)), sm01(RW0 - 0.4, RW0 + 0.3, off) * (1 - sm01(RW1 - 0.2, RW1 + 0.6, off)));
 
 // ---------------------------------------------------------------- calm Wobblys
 type Slot = { x: number; z: number; face: number; group: number };
@@ -226,6 +230,9 @@ export function startStreet(mount: HTMLElement): () => void {
       const top = new THREE.MeshLambertMaterial({ map: tex }), kerb = new THREE.MeshLambertMaterial({ color: "#8a93a6" });
       const geo = new THREE.BoxGeometry(12000, SW_H, SW1 - SW0), m = new THREE.Mesh(geo, [kerb, kerb, top, kerb, kerb, kerb]); m.position.y = SW_H / 2;
       const g = new THREE.Group(); g.add(m); g.rotation.y = Math.atan2(-dir.z, dir.x); const p = at(3500, (SW0 + SW1) / 2); p.y = 0; g.position.copy(p); sc.add(g); disposables.push(geo, top, kerb, tex);
+      const tex2 = tex.clone(); tex2.needsUpdate = true; tex2.repeat.set(12000 / 4.5, (RW1 - RW0) / 4.5); const top2 = new THREE.MeshLambertMaterial({ map: tex2 });
+      const geo2 = new THREE.BoxGeometry(12000, SW_H, RW1 - RW0), m2 = new THREE.Mesh(geo2, [kerb, kerb, top2, kerb, kerb, kerb]); m2.position.y = SW_H / 2;
+      const g2 = new THREE.Group(); g2.add(m2); g2.rotation.y = g.rotation.y; const p2 = at(3500, (RW0 + RW1) / 2); p2.y = 0; g2.position.copy(p2); sc.add(g2); disposables.push(geo2, top2, tex2);
     }
     // side roads: a cross road at the end of the houses, a road along the front of the city, streets between the skyscrapers, and a path to every front door
     const roadMat = new THREE.MeshLambertMaterial({ color: "#7b869c" }), pathMat = new THREE.MeshLambertMaterial({ color: "#cfd8e6" }), lineMat = new THREE.MeshBasicMaterial({ color: "#e8edf6", transparent: true, opacity: 0.55 });
@@ -263,15 +270,14 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       const rm = new THREE.Mesh(mergeGeometries(ML)!, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       rm.frustumCulled = false; sc.add(rm); disposables.push(rm.geometry, rm.material as THREE.Material);
-      // warning signs on both kerbs
-            for (const [t, o, s2] of [[CT - 4.6, 28.9, 1], [CT + 4.6, 47.6, -1]] as [number, number, number][]) {
-        const p = at(t, o), g = new THREE.Group(); if (s2 > 0) p.y = SW_H;
-        const parts: THREE.BufferGeometry[] = [box(0.3, 10, 0.3, 0, 5, 0, "#4a4f5a"), box(0.22, 3.4, 3.4, 0, 9.0, 0, "#f6f9ff"), box(0.3, 3.0, 3.0, 0, 9.0, 0, "#2a5fb5"),
-          paint(new THREE.SphereGeometry(0.42, 8, 6).translate(0.2, 9.9, 0.1), "#f6f9ff"), box(0.28, 1.2, 0.7, 0.2, 8.9, 0.1, "#f6f9ff"), box(0.28, 1.0, 0.25, 0.2, 7.95, -0.3, "#f6f9ff"), box(0.28, 1.0, 0.25, 0.2, 7.95, 0.45, "#f6f9ff"), box(0.28, 0.25, 1.0, 0.2, 9.05, -0.55, "#f6f9ff"), box(0.28, 0.25, 1.0, 0.2, 9.05, 0.75, "#f6f9ff"),
-          box(0.3, 0.5, 2.0, 0, 11.4, 0, "#2a2d36")];
+      // pedestrian signs: one on each kerb, straight across from each other, on the same line as the lamp posts, with the picture on both faces
+      for (const o of [FURN_L, FURN_R]) {
+        const p = at(CT + 4.4, o), g = new THREE.Group(); p.y = SW_H;
+        const parts: THREE.BufferGeometry[] = [box(0.3, 10, 0.3, 0, 5, 0, "#4a4f5a"), box(0.22, 3.4, 3.4, 0, 9.0, 0, "#f6f9ff"), box(0.3, 3.0, 3.0, 0, 9.0, 0, "#2a5fb5"), box(0.3, 0.5, 2.0, 0, 11.4, 0, "#2a2d36")];
+        for (const f of [1, -1]) parts.push(paint(new THREE.SphereGeometry(0.42, 8, 6).translate(0.2 * f, 9.9, 0.1), "#f6f9ff"), box(0.28, 1.2, 0.7, 0.2 * f, 8.9, 0.1, "#f6f9ff"), box(0.28, 1.0, 0.25, 0.2 * f, 7.95, -0.3, "#f6f9ff"), box(0.28, 1.0, 0.25, 0.2 * f, 7.95, 0.45, "#f6f9ff"), box(0.28, 0.25, 1.0, 0.2 * f, 9.05, -0.55, "#f6f9ff"), box(0.28, 0.25, 1.0, 0.2 * f, 9.05, 0.75, "#f6f9ff"));
         const sm2 = new THREE.Mesh(mergeGeometries(parts)!, lam); g.add(sm2); disposables.push(sm2.geometry);
-        for (const dz of [-0.6, 0.6]) { const bl = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: "#ffb020" })); bl.position.set(0.1, 11.4, dz); g.add(bl); blink.push(bl); disposables.push(bl.geometry, bl.material as THREE.Material); }
-        g.position.copy(p); g.rotation.y = yaw0 + (s2 > 0 ? 0 : Math.PI); sc.add(g);
+        for (const dx of [0.1, -0.1]) for (const dz of [-0.6, 0.6]) { const bl = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: "#ffb020" })); bl.position.set(dx, 11.4, dz); g.add(bl); blink.push(bl); disposables.push(bl.geometry, bl.material as THREE.Material); }
+        g.position.copy(p); g.rotation.y = yaw0; sc.add(g);
       }
     }
     // houses + lamp posts
@@ -282,7 +288,7 @@ export function startStreet(mount: HTMLElement): () => void {
     for (let i = 0; i < houseList; i++) {
       const { g, chimney } = house(walls[i % walls.length], i); g.userData.house = i; g.userData.chimney = chimney; g.position.copy(at(i * SP, 0)); g.rotation.y = yaw; sc.add(g);
       g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) disposables.push(m.geometry); });
-      const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.copy(at(i * SP + SP / 2, 28.5)); l.position.y = SW_H; if (i % 2 === 0) sc.add(l);
+      const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.copy(at(i * SP + SP / 2, FURN_L)); l.position.y = SW_H; l.rotation.y = yaw; if (i % 2 === 0) sc.add(l);
     }
     // festive string lights on every house + a puff of smoke from each chimney
     const spots = bulbSpots(), nb = spots.length * houseList;
@@ -832,7 +838,7 @@ export function startStreet(mount: HTMLElement): () => void {
       w.head.rotation.y = hy; w.head.rotation.x = hx;
       w.body.position.y = baseBodyY + Math.abs(sw) * 0.36 * walkAmt + breath * 0.1 * (1 - walkAmt);
       w.body.rotation.z = sw * 0.05 * walkAmt; w.body.rotation.x = 0.04 * walkAmt;
-      { const off = (k.x - X0) * nrm.x + (k.z - Z0) * nrm.z, su = THREE.MathUtils.smoothstep(off, SW0 - 0.5, SW0 + 0.3) * (1 - THREE.MathUtils.smoothstep(off, SW1 - 0.2, SW1 + 0.6)); w.root.position.set(k.x, su * SW_H, k.z); }
+      w.root.position.set(k.x, sideLift((k.x - X0) * nrm.x + (k.z - Z0) * nrm.z) * SW_H, k.z);
       w.root.rotation.y = k.heading;
     };
 
