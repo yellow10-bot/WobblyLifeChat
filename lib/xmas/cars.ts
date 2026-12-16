@@ -7,6 +7,7 @@ import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/Buff
 import { buildYellowHatch } from "./yellowCar";
 import { buildPinkConvertible } from "./pinkCar";
 import { buildWhitePickup } from "./whitePickup";
+import { addDriver, type DriverSpec } from "./driver";
 
 const paint = (g0: THREE.BufferGeometry, c: string) => {
   const g = g0.index ? g0.toNonIndexed() : g0;
@@ -45,10 +46,18 @@ interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number
 
 const BLACK = "#16171b", GREY = "#8d929c", SEAT = "#59606c", SNOW = "#f6f9ff";
 
+/** where each driver sits in the three models that are the user's own (the other four work it out from their cabin); heights are measured from the models */
+const MODEL_DRIVERS: Record<number, DriverSpec> = {
+  0: { x: 0.05, z: 1.42, sill: 3.26, s: 0.4, wx: 1.5, wy: 2.8, outfit: 4 },
+  1: { x: 0.3, z: 1.45, sill: 3.41, s: 0.33, wx: 1.75, wy: 3.0, outfit: 2 },
+  6: { x: 2.95, z: 1.38, sill: 3.89, s: 0.32, wx: 4.24, wy: 3.33, outfit: 6 },
+};
+const withDriver = <T extends Car>(car: T, d: DriverSpec): T => { addDriver(car, d); return car; };
+
 export function buildCar(kind: number): Car {
-  if (kind === 0) return buildPinkConvertible();   // the pink convertible, the yellow hatchback and the white pickup are the user's own 3D models; the other four are still built by hand below
-  if (kind === 1) return buildYellowHatch();
-  if (kind === 6) return buildWhitePickup();
+  if (kind === 0) return withDriver(buildPinkConvertible(), MODEL_DRIVERS[0]);   // the pink convertible, the yellow hatchback and the white pickup are the user's own 3D models; the other four are still built by hand below
+  if (kind === 1) return withDriver(buildYellowHatch(), MODEL_DRIVERS[1]);
+  if (kind === 6) return withDriver(buildWhitePickup(), MODEL_DRIVERS[6]);
   const P: THREE.BufferGeometry[] = [], GL: THREE.BufferGeometry[] = [], LT: THREE.BufferGeometry[] = [];
   const glass = "#a8d4ec", ys = 0.7;
   // ---- the hand-built models (kinds 0, 1 and 6 are the user's 3D models above, so their rows here are never used)
@@ -92,7 +101,7 @@ export function buildCar(kind: number): Car {
     }
     GL.push(strut(xb1 - 0.1, belt + 0.3, xr1 - 0.05, roof - 0.35, 0.14, 0, glass, Wc - 0.95));                                   // windscreen
     for (const x of seats) for (const s of [-1, 1]) P.push(bx(1.8, 0.7, 1.8, x, belt + 0.35, s * Wc * 0.24, SEAT), bx(0.55, 1.8, 1.8, x - 0.8, belt + 1.4, s * Wc * 0.24, SEAT));
-    P.push(bx(1.3, 0.8, Wc - 0.5, xb1 - 1.0, belt + 0.4, 0, "#3a3e47"), bx(0.2, 1.1, 1.1, xb1 - 1.8, belt + 1.0, -Wc * 0.24, BLACK, -0.5));
+    P.push(bx(1.3, 0.8, Wc - 0.5, xb1 - 1.0, belt + 0.4, 0, "#3a3e47"), bx(0.2, 1.1, 1.1, xb1 - 1.8, belt + 1.0, Wc * 0.24, BLACK, -0.5));
     if (open) P.push(bx(3.2, 1.0, W - 0.7, xb0 - 0.4, belt + 0.5, 0, "#4a4e57"), bx(0.5, 1.7, W - 0.9, xb0 + 1.4, belt + 0.8, 0, "#4a4e57"));   // folded roof behind the rear seat
     for (const s of [-1, 1]) {                                                                                                   // mirrors, door line, handle
       P.push(bx(0.55, 0.65, 0.55, xb1 - 0.5, belt + 0.95, s * (W / 2 + 0.3), BLACK));
@@ -126,7 +135,7 @@ export function buildCar(kind: number): Car {
   if (kind === 1 || kind === 5) P.push(paint(new THREE.TorusGeometry(0.95, 0.27, 6, 16).translate(L / 2 + 0.3, 2.2, 0), "#2f7a4f"), bx(0.2, 0.5, 0.5, L / 2 + 0.34, 1.35, 0, "#c23b3b"));   // wreath on the grille
 
   const mBody = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 45, specular: 0x555a62 });
-  const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.58, depthWrite: false, shininess: 120, specular: 0xbbccee });
+  const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.38, depthWrite: false, shininess: 120, specular: 0xbbccee });   // clear enough to see the driver
   const mLight = new THREE.MeshBasicMaterial({ vertexColors: true });
   const mWheel = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 25, specular: 0x222222 });
   const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
@@ -139,5 +148,7 @@ export function buildCar(kind: number): Car {
   const wGeo = mergeGeometries(WG, false)!; geos.push(wGeo);
   const wheels: THREE.Mesh[] = [];
   for (const x of [wF, wR]) for (const s of [-1, 1]) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, s * (W / 2 - 0.65)); g.add(w); wheels.push(w); }
-  return { g, body, wheels, R, L, W, heads, tails, dispose: () => { geos.forEach((x) => x.dispose()); [mBody, mGlass, mLight, mWheel].forEach((m) => m.dispose()); } };
+  const car: Car = { g, body, wheels, R, L, W, heads, tails, dispose: () => { geos.forEach((x) => x.dispose()); [mBody, mGlass, mLight, mWheel].forEach((m) => m.dispose()); } };
+  // the driver sits on the right-hand side at the front seat; the head and shoulders fill the windows, sized to the height of the glass
+  return withDriver(car, { x: cb.seats[0], z: Wc * 0.24, sill: belt, s: Math.min(0.45, (cb.roof - belt - 0.35) / 5.2), wx: cb.xb1 - 1.8, wy: belt + 1.0, outfit: kind + 1 });
 }

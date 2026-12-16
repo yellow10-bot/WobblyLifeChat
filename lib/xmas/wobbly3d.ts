@@ -7,7 +7,7 @@ export const SKIN: Record<string, string> = { red: "#f4474c", orange: "#f48247",
 
 export type Coat = { kind: "puffer" | "parka" | "wool" | "knit"; color: string };
 export type Hat =
-  | { kind: "beanie"; color: string; stripe?: string; pom?: string }
+  | { kind: "beanie"; color: string; stripe?: string; pom?: string; flat?: boolean }     // flat: a snug cap with no bobble on top
   | { kind: "earmuffs"; color: string }
   | { kind: "hood"; fur: string }
   | { kind: "elf"; color: string; trim: string; bell?: string }        // tall elf hat whose tip curls over, with a jingle bell
@@ -15,7 +15,7 @@ export type Hat =
   | { kind: "antlers"; band: string; bell?: string }                   // reindeer antlers on a headband
   | { kind: "flaps"; color: string; stripe?: string; pom?: string };    // knit cap with ear flaps, braids and a pom
 export type Outfit = {
-  motif?: "tree" | "snow" | "star" | "wreath" | "snowman" | "reindeer" | "candy"; motifC?: string; holly?: boolean; id: string; name: string; skin: string; coat: Coat; pants: string; boots: string; mittens: string; hat?: Hat;
+  id: string; name: string; skin: string; coat: Coat; pants: string; boots: string; mittens: string; hat?: Hat;
   trim?: string;        // fluffy trim on the hem and cuffs
   belt?: string;        // belt colour (wool coats and parkas)
   tights?: string;      // second colour for candy-striped legs
@@ -23,14 +23,14 @@ export type Outfit = {
 };
 
 export const WINTER: Outfit[] = [
-  { motif: "candy", id: "red-candy", name: "Red puffer, elf hat, candy stripes", skin: "yellow", coat: { kind: "puffer", color: "#d6322e" }, pants: "#f4f6fa", tights: "#d6322e", boots: "#2f6b45", furBoots: true, mittens: "#f4f6fa", hat: { kind: "elf", color: "#2c8a52", trim: "#f4f6fa", bell: "#e3b23c" } },
-  { motif: "star", id: "green-parka", name: "Pine parka with a fluffy hem", skin: "yellow", coat: { kind: "parka", color: "#23804a" }, trim: "#f4f6fa", belt: "#d6322e", pants: "#3a3f4a", boots: "#7a4b2c", furBoots: true, mittens: "#d6322e", hat: { kind: "hood", fur: "#f4f6fa" } },
-  { motif: "reindeer", id: "red-knit", name: "Reindeer sweater and ear-flap cap", skin: "yellow", coat: { kind: "knit", color: "#c4303a" }, pants: "#2c8a52", tights: "#d6322e", boots: "#5a3b27", mittens: "#2c8a52", hat: { kind: "flaps", color: "#f2e8d5", stripe: "#2c8a52", pom: "#d6322e" } },
-  { motif: "snowman", id: "green-knit", name: "Snowman sweater, santa hat", skin: "yellow", coat: { kind: "knit", color: "#2c8a52" }, pants: "#3b4a6c", boots: "#3a2a22", furBoots: true, mittens: "#d6322e", hat: { kind: "santa", color: "#d6322e", trim: "#f4f6fa" } },
-  { motif: "wreath", holly: true, id: "snow-puffer", name: "Snow puffer, red earmuffs", skin: "yellow", coat: { kind: "puffer", color: "#eef2f8" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#6b4a32", mittens: "#d6322e", hat: { kind: "earmuffs", color: "#d6322e" } },
-  { motif: "snow", id: "mint-puffer", name: "Mint puffer, pink bobble hat", skin: "yellow", coat: { kind: "puffer", color: "#46c2a4" }, pants: "#f48ccd", tights: "#f4f6fa", boots: "#f4f6fa", furBoots: true, mittens: "#f48ccd", hat: { kind: "beanie", color: "#f48ccd", stripe: "#f4f6fa", pom: "#f4f6fa" } },
-  { motif: "star", id: "wool-plum", name: "Burgundy wool coat, gold belt, gold elf hat", skin: "yellow", coat: { kind: "wool", color: "#9b2848" }, belt: "#e3b23c", pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "elf", color: "#e3b23c", trim: "#f4f6fa", bell: "#d6322e" } },
-  { motif: "tree", id: "blue-knit", name: "Icy blue sweater, tree and bobble hat", skin: "yellow", coat: { kind: "knit", color: "#3f86d6" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#5a3b27", furBoots: true, mittens: "#d6322e", hat: { kind: "beanie", color: "#d6322e", stripe: "#f4f6fa", pom: "#f4f6fa" } },
+  { id: "red-candy", name: "Red puffer, elf hat, candy stripes", skin: "yellow", coat: { kind: "puffer", color: "#d6322e" }, pants: "#f4f6fa", tights: "#d6322e", boots: "#2f6b45", furBoots: true, mittens: "#f4f6fa", hat: { kind: "elf", color: "#2c8a52", trim: "#f4f6fa", bell: "#e3b23c" } },
+  { id: "green-parka", name: "Pine parka with a fluffy hem", skin: "yellow", coat: { kind: "parka", color: "#23804a" }, trim: "#f4f6fa", belt: "#d6322e", pants: "#3a3f4a", boots: "#7a4b2c", furBoots: true, mittens: "#d6322e", hat: { kind: "hood", fur: "#f4f6fa" } },
+  { id: "red-knit", name: "Reindeer sweater and ear-flap cap", skin: "yellow", coat: { kind: "knit", color: "#c4303a" }, pants: "#2c8a52", tights: "#d6322e", boots: "#5a3b27", mittens: "#2c8a52", hat: { kind: "flaps", color: "#f2e8d5", stripe: "#2c8a52", pom: "#d6322e" } },
+  { id: "green-knit", name: "Snowman sweater, santa hat", skin: "yellow", coat: { kind: "knit", color: "#2c8a52" }, pants: "#3b4a6c", boots: "#3a2a22", furBoots: true, mittens: "#d6322e", hat: { kind: "santa", color: "#d6322e", trim: "#f4f6fa" } },
+  { id: "snow-puffer", name: "Snow puffer, red earmuffs", skin: "yellow", coat: { kind: "puffer", color: "#eef2f8" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#6b4a32", mittens: "#d6322e", hat: { kind: "earmuffs", color: "#d6322e" } },
+  { id: "mint-puffer", name: "Mint puffer, pink bobble hat", skin: "yellow", coat: { kind: "puffer", color: "#46c2a4" }, pants: "#f48ccd", tights: "#f4f6fa", boots: "#f4f6fa", furBoots: true, mittens: "#f48ccd", hat: { kind: "beanie", color: "#f48ccd", stripe: "#f4f6fa", pom: "#f4f6fa" } },
+  { id: "wool-plum", name: "Burgundy wool coat, gold belt, gold elf hat", skin: "yellow", coat: { kind: "wool", color: "#9b2848" }, belt: "#e3b23c", pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "elf", color: "#e3b23c", trim: "#f4f6fa", bell: "#d6322e" } },
+  { id: "blue-knit", name: "Icy blue sweater, tree and bobble hat", skin: "yellow", coat: { kind: "knit", color: "#3f86d6" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#5a3b27", furBoots: true, mittens: "#d6322e", hat: { kind: "beanie", color: "#d6322e", stripe: "#f4f6fa", pom: "#f4f6fa" } },
 ];
 
 export const SANTA: Outfit = { id: "santa", name: "Santa", skin: "yellow", coat: { kind: "wool", color: "#c0272d" }, trim: "#f6f9ff", belt: "#1d1d22", pants: "#c0272d", boots: "#1d1d22", mittens: "#f6f9ff", hat: { kind: "santa", color: "#c0272d", trim: "#f6f9ff" } };
@@ -73,8 +73,8 @@ function mesh(L: Piece[]): THREE.Group {
   return out;
 }
 const shade = (c: string, k: number) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
-const ribs = (g: THREE.BufferGeometry, n: number, a: number, y0 = -1e9) => { const p = g.getAttribute("position"); for (let i = 0; i < p.count; i++) { if (p.getY(i) < y0) continue; const az = Math.atan2(p.getX(i), p.getZ(i)), f = 1 + a * Math.sin(az * n); p.setX(i, p.getX(i) * f); p.setZ(i, p.getZ(i) * f); } g.computeVertexNormals(); return g; };
-const jit = (g: THREE.BufferGeometry, amt: number) => { const p = g.getAttribute("position"); for (let i = 0; i < p.count; i++) { const s = Math.sin(i * 12.9898) * 43758.5453; p.setXYZ(i, p.getX(i) + (s - Math.floor(s) - 0.5) * amt, p.getY(i) + ((s * 7) % 1 - 0.5) * amt * 0.5, p.getZ(i) + ((s * 13) % 1 - 0.5) * amt); } g.computeVertexNormals(); return g; };
+/** fluffy trims and poms used to be roughened with random jitter; they are smooth now (kept as a pass-through so the trims read as clean rounds) */
+const jit = (g: THREE.BufferGeometry, _amt: number) => g;
 
 /** a round tube along a curve in the XY plane (or YZ with up=X) whose thickness changes along its length: used for floppy hat tips and curly bits */
 function tube(path: (u: number) => THREE.Vector3, rad: (u: number) => number, nSeg = 18, nRad = 14, up = new THREE.Vector3(0, 0, 1)) {
@@ -103,7 +103,6 @@ export class Wobbly3D {
       add(L, surf(-3.0, -2.2, [[-3, 0.84], [-2.4, 0.84], [-2.2, cuff + 0.08]], 1), o.boots);
       add(L, ell(0.82, 0.58, 1.34, 0, -2.62, 0.4), o.boots);
       if (o.furBoots) add(L, fluff(0.92, 0.26, 0.92, -2.3, 0.08), "#f4f6fa");
-      for (const ly of [-2.45, -2.7, -2.95]) add(L, ell(0.34, 0.07, 0.07, 0, -2.27 + (ly + 2.45) * 0.5, 0.95 + (ly + 2.45) * -0.4), "#e9e4d8");
       if (o.coat.kind === "parka") add(L, X(new THREE.TorusGeometry(1, 0.2, 8, 24).rotateX(Math.PI / 2), 0, -2.2, 0, 0.92, 1, 0.92), "#f1ead9"); add(L, ell(0.86, 0.22, 1.38, 0, -2.92, 0.4), "#1d1d22");
       g.add(mesh(L)); R.add(g); this.legs.push(g);
     }
@@ -115,69 +114,25 @@ export class Wobbly3D {
       // rounded, marshmallow-like: a fat belly that tapers to a rolled hem (no straight tube)
       const hemY = k === "parka" ? -2.2 : -1.55;
       const tab = k === "parka" ? [[hemY, 2.5], [-1.2, 2.28], [0, 2.1], [1.0, 2.0], [1.8, 1.7], [2.3, 1.35], [2.55, 1.15]] : [[hemY, 2.1], [-1.0, 2.1], [0, 2.2], [1.0, 2.04], [1.8, 1.64], [2.3, 1.32], [2.55, 1.15]];
-      add(T, surf(hemY, 2.55, tab, 0.88, (y, a2) => 0.2 * Math.pow(Math.abs(Math.sin((Math.PI * (y - hemY)) / 0.9)), 0.55) * (0.75 + 0.25 * Math.pow(Math.abs(Math.sin(a2 * 6)), 0.5)), 44, 60), c);
+      add(T, surf(hemY, 2.55, tab, 0.88, undefined, 30, 48), c);   // one smooth rounded shape, no quilting
       const hr = tab[0][1];
       if (k === "parka" && tr) add(T, jit(ring(hr * 0.97, hr * 0.86, hemY + 0.14, 0.27), 0.07), tr); else add(T, ring(hr * 0.97, hr * 0.85, hemY + 0.14, 0.26), shade(c, 0.92));
-      add(T, X(new THREE.CapsuleGeometry(0.07, 3.3, 4, 8), 0, 0.45, 1.98 * 0.88 + 0.16), "#161a22");
-      add(T, ell(0.2, 0.34, 0.12, 0.0, 2.25, 1.98 * 0.88 + 0.2), "#e3b23c", true);
       add(T, ring(1.3, 1.18, 2.45, 0.4), c);      // chunky rolled collar
-      for (const s2 of [-1, 1]) add(T, ell(0.66, 0.54, 0.22, s2 * 1.1, -0.55, 1.78 * 0.88 + 0.14, s2 * -0.35), shade(c, 0.82));
-      if (k === "parka") { add(T, X(new THREE.TorusGeometry(1, 0.13, 8, 40).rotateX(Math.PI / 2), 0, -0.15, 0, 2.12, 1, 1.9), o.belt || "#d9cfb8"); add(T, ell(0.34, 0.3, 0.14, 0, -0.15, 1.9 * 0.88 + 0.28), "#e3b23c", true); }
+      if (k === "parka") add(T, X(new THREE.TorusGeometry(1, 0.13, 8, 40).rotateX(Math.PI / 2), 0, -0.15, 0, 2.12, 1, 1.9), o.belt || "#d9cfb8");
     } else if (k === "wool") {
       // an A-line bell coat: flares at the hem, either with a fluffy trim or a scalloped edge
-      const wg = surf(-2.7, 2.5, [[-2.7, 2.85], [-1.6, 2.36], [0, 1.98], [1.0, 1.9], [1.8, 1.72], [2.3, 1.4], [2.5, 1.2]], 0.86, undefined, 40, 72);
-      if (!tr) { const p = wg.getAttribute("position"); for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < -1.95) { const az = Math.atan2(p.getX(i), p.getZ(i)); p.setY(i, y + ((-1.95 - y) / 0.75) * 0.34 * (0.5 + 0.5 * Math.cos(az * 6))); } } wg.computeVertexNormals(); }
+      const wg = surf(-2.7, 2.5, [[-2.7, 2.85], [-1.6, 2.36], [0, 1.98], [1.0, 1.9], [1.8, 1.72], [2.3, 1.4], [2.5, 1.2]], 0.86, undefined, 30, 48);
       add(T, wg, c);
       if (tr) add(T, jit(ring(2.8, 2.46, -2.55, 0.3), 0.08), tr);
       add(T, X(new THREE.TorusGeometry(1, 0.15, 8, 40).rotateX(Math.PI / 2), 0, -0.6, 0, 2.1, 1, 1.82), o.belt || "#2a2e38");
-      add(T, ell(0.5, 0.42, 0.16, 0, -0.6, 1.86), "#e3b23c", true); add(T, ell(0.26, 0.2, 0.1, 0, -0.6, 1.98), shade(c, 0.7));
-      for (const y of [1.2, 0.5]) for (const sx of [-0.42, 0.42]) add(T, ell(0.19, 0.19, 0.12, sx, y, 1.78), "#e3b23c", true);
-      for (const s2 of [-1, 1]) add(T, new THREE.SphereGeometry(1, 16, 12).scale(0.52, 0.9, 0.15).rotateZ(s2 * 0.35).translate(s2 * 0.8, 1.5, 1.7), shade(c, 0.85));      // round lapels
+      add(T, ell(0.5, 0.42, 0.16, 0, -0.6, 1.86), "#e3b23c", true);   // just the belt and its buckle
       if (tr) add(T, jit(ring(1.4, 1.26, 2.45, 0.3), 0.06), tr); else add(T, ring(1.3, 1.16, 2.45, 0.32), shade(c, 0.9));
-      for (const s2 of [-1, 1]) add(T, ell(0.62, 0.14, 0.36, s2 * 1.15, -1.05, 1.7), shade(c, 0.8));
     } else {
-      // chunky knit: a round belly, thick rolled hem and neck, a cosy band across the chest
+      // a plain sweater: a round belly with a rolled hem and neck
       const tab = [[-1.5, 2.1], [-0.7, 2.14], [0.4, 2.05], [1.4, 1.8], [2.0, 1.55], [2.3, 1.3], [2.55, 1.15]];
-      const yoke = c === "#efe2c6" ? "#c9302c" : "#f2e8d5";
-      add(T, surf(-1.5, 2.55, tab, 0.88, (y, a2) => 0.09 * Math.sin(a2 * 14) + 0.06 * Math.sin(y * 9), 44, 56), c, false, { c2: yoke, f: (_x, y) => (y > 1.0 && y < 1.22) || (y > 1.5 && y < 1.62) });
+      add(T, surf(-1.5, 2.55, tab, 0.88, undefined, 30, 48), c);
       add(T, ring(1.92, 1.7, -1.38, 0.3), shade(c, 0.94));
       add(T, ring(1.28, 1.16, 2.45, 0.4), c);
-      for (let q = 0; q < 8; q++) { const an = (q / 8) * Math.PI * 2; add(T, ell(0.12, 0.12, 0.12, Math.sin(an) * 2.1, -0.2, Math.cos(an) * 1.85), "#f6f9ff"); }   // little bobbles round the middle
-    }
-    if (o.motif) {
-      const flat = k === "knit", zf = k === "knit" ? 1.85 : k === "wool" ? 1.84 : 2.02, mx = flat ? -0.35 : -0.95, ms = flat ? 1 : 0.62, my = k === "knit" ? (o.motif === "snowman" ? 0.15 : o.motif === "reindeer" ? 0.55 : 0.4) : 0.7, wht = o.motifC || "#f6f9ff";
-      const M: [THREE.BufferGeometry, string][] = [], ball = (r: number, x: number, y: number, z: number, zs = 1) => new THREE.SphereGeometry(1, 14, 10).scale(r, r, r * zs).translate(x, y, z);
-      if (o.motif === "tree") {
-        for (const [y, sx, sy, c] of [[1.0, 0.55, 0.7, "#2f7a4f"], [0.45, 0.78, 0.8, "#25683f"], [-0.15, 1.0, 0.9, "#2f7a4f"]] as [number, number, number, string][]) M.push([new THREE.SphereGeometry(1, 14, 10).scale(sx * 0.85, sy * 0.62, 0.16).translate(0, y, 0), c]);
-        M.push([new THREE.CylinderGeometry(0.17, 0.2, 0.35, 10).translate(0, -0.78, 0), "#5a4030"], [ball(0.2, 0, 1.52, 0.03, 0.55), "#ffd24a"]);
-        for (const [x, y, c] of [[-0.3, 0.3, "#d63a4d"], [0.3, -0.05, "#ffd24a"], [0, 0.7, "#d63a4d"], [-0.4, -0.4, "#ffd24a"], [0.4, 0.4, "#f6f9ff"]] as [number, number, string][]) M.push([ball(0.1, x, y, 0.1, 0.8), c]);
-      } else if (o.motif === "snow") {
-        const arm = (an: number, len: number, w: number, x = 0, y = 0) => new THREE.CapsuleGeometry(w, len, 4, 8).rotateZ(an).scale(1, 1, 0.9).translate(x, y, 0);
-        for (let a2 = 0; a2 < 3; a2++) M.push([arm((a2 * Math.PI) / 3, 1.3, 0.08), wht]);
-        for (let a2 = 0; a2 < 6; a2++) { const an = (a2 * Math.PI) / 3; M.push([arm(an + 0.6 + Math.PI / 2, 0.22, 0.06, Math.cos(an) * 0.5, Math.sin(an) * 0.5), wht], [arm(an - 0.6 + Math.PI / 2, 0.22, 0.06, Math.cos(an) * 0.5, Math.sin(an) * 0.5), wht], [ball(0.1, Math.cos(an) * 0.82, Math.sin(an) * 0.82, 0.02, 0.8), wht]); }
-        M.push([ball(0.14, 0, 0, 0.02, 0.8), "#cfe3f7"]);
-      } else if (o.motif === "star") {
-        const st = new THREE.Shape(); for (let q = 0; q < 10; q++) { const an = Math.PI / 2 + (q * Math.PI) / 5, r = q % 2 ? 0.34 : 0.78; q ? st.lineTo(Math.cos(an) * r, Math.sin(an) * r) : st.moveTo(Math.cos(an) * r, Math.sin(an) * r); } st.closePath();
-        M.push([new THREE.ExtrudeGeometry(st, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.1, bevelSegments: 3 }).translate(0, 0, -0.04), "#ffd24a"], [ball(0.17, 0, 0, 0.17, 0.6), "#fff1b0"]);
-      } else if (o.motif === "snowman") {
-        M.push([ball(0.58, 0, -0.52, 0, 0.42), "#f6f9ff"], [ball(0.44, 0, 0.12, 0.02, 0.5), "#f6f9ff"], [ball(0.32, 0, 0.62, 0.04, 0.6), "#f6f9ff"]);
-        M.push([new THREE.ConeGeometry(0.07, 0.42, 8).rotateX(Math.PI / 2).translate(0, 0.62, 0.3), "#ff8a2a"], [ball(0.05, -0.11, 0.7, 0.2), "#15151c"], [ball(0.05, 0.11, 0.7, 0.2), "#15151c"], [ball(0.06, 0, 0.14, 0.22), "#15151c"], [ball(0.06, 0, -0.14, 0.24), "#15151c"], [ball(0.07, 0, -0.5, 0.25), "#15151c"]);
-        M.push([new THREE.TorusGeometry(0.27, 0.07, 8, 16).rotateX(Math.PI / 2).translate(0, 0.38, 0.02), "#d63a4d"], [new THREE.CylinderGeometry(0.3, 0.3, 0.06, 14).translate(0, 0.9, 0.04), "#2a2e38"], [new THREE.CylinderGeometry(0.2, 0.2, 0.28, 14).translate(0, 1.04, 0.04), "#2a2e38"]);
-      } else if (o.motif === "reindeer") {
-        for (const s2 of [-1, 1]) {
-          M.push([new THREE.CapsuleGeometry(0.06, 0.6, 3, 6).rotateZ(-s2 * 0.45).translate(s2 * 0.42, 0.72, 0), "#d9b98a"], [new THREE.CapsuleGeometry(0.05, 0.3, 3, 6).rotateZ(-s2 * 1.1).translate(s2 * 0.62, 0.78, 0), "#d9b98a"]);
-          M.push([ball(0.2, s2 * 0.5, 0.18, -0.02, 0.4), "#8a5a3a"], [ball(0.07, s2 * 0.21, 0.08, 0.2, 0.8), "#15151c"]);
-        }
-        M.push([ball(0.55, 0, -0.08, 0, 0.4), "#8a5a3a"], [ball(0.3, 0, -0.3, 0.12, 0.5), "#a9774f"], [ball(0.16, 0, -0.34, 0.3, 0.7), "#e32f3c"], [ball(0.28, 0, -1.15, 0.0, 0.3), "#f6f9ff"]);
-      } else if (o.motif === "candy") {
-        M.push([new THREE.CapsuleGeometry(0.13, 1.2, 4, 10).translate(0, -0.1, 0), "#f6f9ff"], [new THREE.TorusGeometry(0.3, 0.13, 8, 18, Math.PI).translate(-0.3, 0.6, 0), "#f6f9ff"]);
-        for (let q = 0; q < 4; q++) M.push([new THREE.CylinderGeometry(0.15, 0.15, 0.16, 12).translate(0, -0.62 + q * 0.34, 0), "#d63a4d"]);
-        M.push([new THREE.CylinderGeometry(0.15, 0.15, 0.16, 12).rotateZ(Math.PI / 2).translate(-0.58, 0.55, 0), "#d63a4d"]);
-      } else {
-        M.push([new THREE.TorusGeometry(0.6, 0.19, 8, 22), "#2f7a4f"], [ball(0.3, -0.18, -0.55, 0.1, 0.4), "#d63a4d"], [ball(0.3, 0.18, -0.55, 0.1, 0.4), "#d63a4d"], [ball(0.14, 0, -0.52, 0.12, 0.7), "#b02a3a"]);
-        for (let a2 = 0; a2 < 5; a2++) M.push([ball(0.08, Math.cos(a2 * 1.3) * 0.6, Math.sin(a2 * 1.3) * 0.6, 0.16, 0.75), "#d63a4d"]);
-      }
-      for (const [g, c] of M) add(T, g.scale(ms, ms, 1).translate(mx, my, zf), c);
     }
     const torso = mesh(T); torso.scale.set(0.76, 1, 0.8); this.body.add(torso);
     // a shoulder yoke: one wide, flat ellipsoid across the upper chest in the coat colour. It runs from the collar down to the top of each sleeve, so the shoulders grow out of the body in one smooth slope instead of a ball stuck on the side
@@ -188,7 +143,7 @@ export class Wobbly3D {
       const A = pcs(); add(A, new THREE.CapsuleGeometry(0.46, 2.9, 6, 14).translate(0, -1.85, 0), sk);
       const puff = k === "puffer" || k === "parka", rS = puff ? 0.62 : 0.57, sh = -0.34;
       // the sleeve tube ends exactly at the equator of the shoulder cap, so the top is one rounded shape (no open rim, no flat top); the cap sits low and close to the body so the shoulder slopes down from the neck instead of standing up like a pad
-      add(A, surf(-2.7, sh, [[-2.7, rS - 0.08], [-1.7, rS + 0.02], [sh, rS]], 1, puff ? (y) => 0.1 * Math.pow(Math.abs(Math.sin((Math.PI * (y + 2.7)) / 0.9)), 0.6) : undefined), c);
+      add(A, surf(-2.7, sh, [[-2.7, rS - 0.08], [-1.7, rS + 0.02], [sh, rS]], 1, undefined, 16, 32), c);
       add(A, ell(rS, rS * 0.95, rS, 0, sh, 0), c);
       if (tr) add(A, jit(ring(0.62, 0.62, -2.62, 0.2), 0.05), tr); else add(A, ring(0.6, 0.6, -2.65, 0.18), k === "knit" ? shade(c, 0.94) : "#2a2e38");
       add(A, ring(0.55, 0.55, -2.95, 0.13), shade(o.mittens, 0.8)); add(A, ell(0.64, 0.84, 0.6, 0, -3.4, 0), o.mittens); add(A, ell(0.24, 0.38, 0.24, -s * 0.5, -3.05, 0.22), o.mittens);
@@ -203,17 +158,13 @@ export class Wobbly3D {
     const h = o.hat;
     // a snug knit cap: a ribbed cuff that hugs the head (no flared brim) under a rounded crown
     const cap = (crown: string, cuff: string, st?: { c2: string; f: (x: number, y: number, z: number) => boolean }) => {
-      add(H, surf(hy + 0.22, hy + 1.02, [[hy + 0.22, 2.97], [hy + 1.02, 2.78]], 0.9, (_y, a2) => 0.06 * Math.sin(a2 * 26), 8, 56), cuff);
-      const dome = new THREE.SphereGeometry(1, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2); ribs(dome, 32, 0.02); X(dome, 0, hy + 1.0, -0.02, 2.78, 1.95, 2.5); add(H, dome, crown, false, st);
+      add(H, surf(hy + 0.22, hy + 1.02, [[hy + 0.22, 2.97], [hy + 1.02, 2.78]], 0.9, undefined, 4, 40), cuff);
+      const dome = new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2); X(dome, 0, hy + 1.0, -0.02, 2.78, 1.95, 2.5); add(H, dome, crown, false, st);
     };
     if (h?.kind === "beanie") {
       const st = h.stripe ? { c2: h.stripe, f: (_x: number, y: number) => Math.floor((y - hy) / 0.5) % 2 === 0 } : undefined;
       cap(h.color, h.stripe || h.color, st);
-      add(H, jit(X(new THREE.IcosahedronGeometry(1, 2), 0, hy + 3.05, 0, 1.05, 1.05, 1.05), 0.16), h.pom || h.color);
-      if (o.holly) {
-        for (const s2 of [-1, 1]) add(H, X(new THREE.SphereGeometry(1, 10, 6), s2 * 0.5, hy + 0.75, 2.56, 0.55, 0.2, 0.1, s2 * 0.5), "#2f7a4f");
-        for (const [x, y] of [[-0.12, 0.7], [0.14, 0.72], [0.0, 0.85]] as number[][]) add(H, X(new THREE.SphereGeometry(1, 8, 6), x, hy + y, 2.68, 0.18, 0.18, 0.16), "#d63a4d");
-      }
+      if (!h.flat) add(H, jit(X(new THREE.IcosahedronGeometry(1, 2), 0, hy + 3.05, 0, 1.05, 1.05, 1.05), 0.16), h.pom || h.color);
     } else if (h?.kind === "flaps") {
       // a cosy knit cap with ear flaps, little braids and a pom
       const st = h.stripe ? { c2: h.stripe, f: (_x: number, y: number) => Math.floor((y - hy) / 0.5) % 2 === 0 } : undefined;
@@ -234,7 +185,7 @@ export class Wobbly3D {
       const cone = tube(path, (u) => 0.18 + (r0 - 0.18) * Math.pow(1 - u, elf ? 1.0 : 0.85), 24, 20); X(cone, 0, 0, -0.05, 0.9, 1, 1); cone.rotateY(rot); add(H, cone, h.color);
       add(H, fluff(2.88, 0.12, 2.62, hy + 0.58, 0.04, 2.8), h.trim);
       const tip = path(1); tip.x *= 0.9; tip.applyAxisAngle(Y, rot); tip.z -= 0.05;
-      if (elf) { add(H, ell(0.62, 0.62, 0.62, tip.x, tip.y - 0.35, tip.z), (h as { bell?: string }).bell || "#e3b23c", true); add(H, ell(0.2, 0.06, 0.06, tip.x, tip.y - 0.55, tip.z + 0.5), "#7a5a1c"); }
+      if (elf) { add(H, ell(0.62, 0.62, 0.62, tip.x, tip.y - 0.35, tip.z), (h as { bell?: string }).bell || "#e3b23c", true); }
       else add(H, jit(X(new THREE.IcosahedronGeometry(1, 2), tip.x, tip.y - 0.5, tip.z, 1.0, 1.0, 1.0), 0.16), h.trim);
     } else if (h?.kind === "antlers") {
       add(H, X(new THREE.TorusGeometry(1, 0.17, 8, 32, Math.PI), 0, hy + 0.1, 0, 3.0, 3.0, 1), h.band);

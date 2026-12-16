@@ -47,7 +47,9 @@ export function buildYellowHatch(): Car {
   // ---- inside: two front seats, a rear bench and a floor, so there is something to see through the glass (the model's cabin is an empty shell)
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, rz = 0) => new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z);
   const seatAt = (x: number, z: number, wide: number, heads: number[]) => [box(1.45, 0.5, wide, x, 1.2, z), box(0.36, 2.0, wide, x - 0.62, 2.35, z, 0.14), ...heads.map((hz) => box(0.3, 0.6, 0.78, x - 0.9, 3.65, z + hz, 0.14))];
-  const gSeats = mergeGeometries([...seatAt(0.5, -1.45, 1.3, [0]), ...seatAt(0.5, 1.45, 1.3, [0]), ...seatAt(-2.7, 0, 3.6, [-1.0, 1.0])].map((q) => q.toNonIndexed()).map((q) => { q.deleteAttribute("uv"); return q; }), false)!;
+  // a steering wheel on the right-hand side for the driver: a tilted ring on a column that runs forward and down into the scuttle
+  const wheelAt = (x: number, y: number, z: number) => [new THREE.TorusGeometry(0.6, 0.09, 8, 22).rotateY(Math.PI / 2).rotateZ(0.5).translate(x, y, z), box(0.14, 1.3, 0.14, x + 0.33, y - 0.5, z, 0.58)];
+  const gSeats = mergeGeometries([...seatAt(0.5, -1.45, 1.3, [0]), ...seatAt(0.5, 1.45, 1.3, [0]), ...seatAt(-2.7, 0, 3.6, [-1.0, 1.0]), ...wheelAt(1.75, 3.0, 1.45)].map((q) => q.toNonIndexed()).map((q) => { q.deleteAttribute("uv"); return q; }), false)!;
   const gFloor = mergeGeometries([box(8.4, 0.1, 5.8, -1.6, 0.9, 0), box(5.0, 0.1, 4.4, -3.4, 0.9, 0)].map((q) => { const n = q.toNonIndexed(); n.deleteAttribute("uv"); return n; }), false)!;
   const mSeat = new THREE.MeshPhongMaterial({ color: "#454a55", flatShading: true, shininess: 12, specular: 0x222222 }), mFloor = new THREE.MeshPhongMaterial({ color: "#26282e", flatShading: true, shininess: 5 });
   const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
