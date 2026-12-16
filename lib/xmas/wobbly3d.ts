@@ -30,7 +30,7 @@ export const WINTER: Outfit[] = [
   { motif: "wreath", holly: true, id: "snow-puffer", name: "Snow puffer, red earmuffs", skin: "yellow", coat: { kind: "puffer", color: "#eef2f8" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#6b4a32", mittens: "#d6322e", hat: { kind: "earmuffs", color: "#d6322e" }, scarf: { color: "#2c8a52", stripe: "#d6322e" } },
   { motif: "snow", id: "mint-puffer", name: "Mint puffer, pink bobble hat", skin: "yellow", coat: { kind: "puffer", color: "#46c2a4" }, pants: "#f48ccd", tights: "#f4f6fa", boots: "#f4f6fa", furBoots: true, mittens: "#f48ccd", hat: { kind: "beanie", color: "#f48ccd", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#f48ccd", stripe: "#f4f6fa" } },
   { motif: "star", id: "wool-plum", name: "Burgundy wool coat, gold belt, gold elf hat", skin: "yellow", coat: { kind: "wool", color: "#9b2848" }, belt: "#e3b23c", pants: "#2b3445", boots: "#2b2b33", mittens: "#f4f6fa", hat: { kind: "elf", color: "#e3b23c", trim: "#f4f6fa", bell: "#d6322e" }, scarf: { color: "#f4f6fa", stripe: "#2c8a52" } },
-  { motif: "tree", id: "blue-knit", name: "Icy blue sweater, tree and bobble hat", skin: "yellow", coat: { kind: "knit", color: "#3f86d6" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#5a3b27", furBoots: true, mittens: "#e3b23c", hat: { kind: "beanie", color: "#d6322e", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#e3b23c", stripe: "#d6322e" } },
+  { motif: "tree", id: "blue-knit", name: "Icy blue sweater, tree and bobble hat", skin: "yellow", coat: { kind: "knit", color: "#3f86d6" }, pants: "#d6322e", tights: "#f4f6fa", boots: "#5a3b27", furBoots: true, mittens: "#d6322e", hat: { kind: "beanie", color: "#d6322e", stripe: "#f4f6fa", pom: "#f4f6fa" }, scarf: { color: "#e3b23c", stripe: "#d6322e" } },
 ];
 
 export const SANTA: Outfit = { id: "santa", name: "Santa", skin: "yellow", coat: { kind: "wool", color: "#c0272d" }, trim: "#f6f9ff", belt: "#1d1d22", pants: "#c0272d", boots: "#1d1d22", mittens: "#f6f9ff", hat: { kind: "santa", color: "#c0272d", trim: "#f6f9ff" } };
@@ -215,9 +215,9 @@ export class Wobbly3D {
       const st = h.stripe ? { c2: h.stripe, f: (_x: number, y: number) => Math.floor((y - hy) / 0.5) % 2 === 0 } : undefined;
       cap(h.color, h.stripe || "#f4f6fa", st);
       for (const s2 of [-1, 1]) {
-        add(H, ell(0.6, 1.5, 0.95, s2 * 2.78, hy - 0.72, 0.05), h.color, false, st);
-        for (let q = 0; q < 3; q++) add(H, ell(0.27, 0.3, 0.27, s2 * 2.86, hy - 2.4 - q * 0.5, 0.1), q % 2 ? h.stripe || h.color : h.color);
-        add(H, jit(X(new THREE.IcosahedronGeometry(1, 1), s2 * 2.86, hy - 4.05, 0.1, 0.38, 0.38, 0.38), 0.1), h.pom || h.color);
+        // a small rounded flap that sits on the ear, with its top tucked under the cuff
+        add(H, ell(0.5, 1.15, 0.82, s2 * 2.7, hy - 0.5, 0.12), h.color, false, st);
+        add(H, jit(X(new THREE.IcosahedronGeometry(1, 1), s2 * 2.72, hy - 1.75, 0.12, 0.46, 0.46, 0.46), 0.1), h.pom || h.color);
       }
       add(H, jit(X(new THREE.IcosahedronGeometry(1, 2), 0, hy + 3.05, 0, 1.05, 1.05, 1.05), 0.16), h.pom || h.color);
     } else if (h?.kind === "earmuffs") {
@@ -225,10 +225,10 @@ export class Wobbly3D {
       for (const s of [-1, 1]) add(H, ell(0.6, 1.05, 1.05, s * 3.0, hy + 0.05, 0), h.color);
     } else if (h?.kind === "elf" || h?.kind === "santa") {
       // a tall hat whose tip curls over (elf) or flops down and to the side (santa), on a big fluffy rim
-      const elf = h.kind === "elf", y0 = hy + 0.75, Rc = elf ? 3.5 : 3.9, th = elf ? 2.0 : 2.3, r0 = 2.84, rot = elf ? 1.45 : 1.3, Y = new THREE.Vector3(0, 1, 0);
+      const elf = h.kind === "elf", y0 = hy + 0.84, Rc = elf ? 3.4 : 3.8, th = elf ? 2.0 : 2.3, r0 = 2.72, rot = elf ? 1.45 : 1.3, Y = new THREE.Vector3(0, 1, 0);
       const path = (u: number) => new THREE.Vector3(Rc * (1 - Math.cos(u * th)) * 0.85, y0 + Rc * Math.sin(u * th), 0);
-      const cone = tube(path, (u) => 0.18 + (r0 - 0.18) * Math.pow(1 - u, elf ? 1.0 : 0.85), 24, 20); X(cone, 0, 0, -0.05, 1, 1, 0.93); cone.rotateY(rot); add(H, cone, h.color);
-      add(H, fluff(2.68, 0.28, 2.46, y0 - 0.02, 0.07, 1.2), h.trim);
+      const cone = tube(path, (u) => 0.18 + (r0 - 0.18) * Math.pow(1 - u, elf ? 1.0 : 0.85), 24, 20); X(cone, 0, 0, -0.05, 1, 1, 1); cone.rotateY(rot); add(H, cone, h.color);
+      add(H, fluff(2.6, 0.13, 2.4, hy + 0.58, 0.04, 2.8), h.trim);
       const tip = path(1).applyAxisAngle(Y, rot); tip.z -= 0.05;
       if (elf) { add(H, ell(0.62, 0.62, 0.62, tip.x, tip.y - 0.35, tip.z), (h as { bell?: string }).bell || "#e3b23c", true); add(H, ell(0.2, 0.06, 0.06, tip.x, tip.y - 0.55, tip.z + 0.5), "#7a5a1c"); }
       else add(H, jit(X(new THREE.IcosahedronGeometry(1, 2), tip.x, tip.y - 0.5, tip.z, 1.0, 1.0, 1.0), 0.16), h.trim);
@@ -243,8 +243,9 @@ export class Wobbly3D {
         add(H, ell(0.4, 0.4, 0.4, s * 3.0, hy + 0.05, 0.1), (h as { bell?: string }).bell || "#e3b23c", true);
       }
     } else if (h?.kind === "hood") {
-      const hood = new THREE.SphereGeometry(1, 32, 18, Math.PI, Math.PI); X(hood, 0, hy + 0.05, -0.2, 3.08, 3.0, 2.95); add(H, hood, o.coat.color);
-      add(H, jit(X(new THREE.TorusGeometry(1, 0.28, 10, 44).rotateX(0), 0, hy + 0.05, -0.12, 3.0, 2.9, 1.2), 0.12), h.fur);
+      const hood = new THREE.SphereGeometry(1, 40, 20, Math.PI - 0.3, Math.PI + 0.6, 0, 2.1); X(hood, 0, hy - 0.05, -0.5, 3.12, 2.95, 3.05); add(H, hood, o.coat.color);
+      const arc = Math.PI * 1.4, fr = new THREE.TorusGeometry(1, 0.36, 10, 48, arc).rotateZ(Math.PI / 2 - arc / 2);
+      add(H, jit(X(fr, 0, hy - 0.05, 0.42, 3.05, 2.95, 1.9), 0.1), h.fur);
     }
     this.head.add(mesh(H));
     // scarf
