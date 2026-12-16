@@ -185,9 +185,9 @@ export function startStreet(mount: HTMLElement): () => void {
 
   try {
     const sc = new THREE.Scene();
-    const skyDay = new THREE.Color("#bcd9f2"), skyNight = new THREE.Color("#0b1330"), skyDusk = new THREE.Color("#f0a98a");
-    const fogDay = new THREE.Color("#c4dcf2"), fogNight = new THREE.Color("#121c42"), fogDusk = new THREE.Color("#e8b9a4");
-    const gDay = new THREE.Color("#e6edf8"), gNight = new THREE.Color("#46557f");
+    const skyDay = new THREE.Color("#8fb3d6"), skyNight = new THREE.Color("#0b1330"), skyDusk = new THREE.Color("#f0a98a");
+    const fogDay = new THREE.Color("#9cbbd8"), fogNight = new THREE.Color("#121c42"), fogDusk = new THREE.Color("#e8b9a4");
+    const gDay = new THREE.Color("#c8d3e6"), gNight = new THREE.Color("#46557f");
     sc.background = skyDay.clone(); sc.fog = new THREE.Fog(fogDay.clone(), 350, 3200);
     const hemi = new THREE.HemisphereLight(0xdcebff, 0xf3f6ff, 1.9), key = new THREE.DirectionalLight(0xfff2dd, 2.6);
     key.position.set(-30, 50, 40); sc.add(hemi, key);
@@ -840,8 +840,8 @@ export function startStreet(mount: HTMLElement): () => void {
       tmp.copy(skyDay).lerp(skyDusk, d * 0.8).lerp(skyNight, n); (sc.background as THREE.Color).copy(tmp);
       tmp2.copy(fogDay).lerp(fogDusk, d * 0.8).lerp(fogNight, n); (sc.fog as THREE.Fog).color.copy(tmp2);
       groundMat.color.copy(gDay).lerp(gNight, n); cityMat.emissiveIntensity = 0.04 + 0.96 * n;
-      hemi.intensity = THREE.MathUtils.lerp(1.9, 0.9, n); hemi.color.set(0xdcebff).lerp(new THREE.Color(0x7d93d6), n); hemi.groundColor.set(0xf3f6ff).lerp(new THREE.Color(0x3a4670), n);
-      key.intensity = THREE.MathUtils.lerp(2.6, 0.7, n); key.color.set(0xfff2dd).lerp(new THREE.Color(0xffc79a), d * 0.7).lerp(new THREE.Color(0xa9bcff), n);
+      hemi.intensity = THREE.MathUtils.lerp(1.2, 0.9, n); hemi.color.set(0xdcebff).lerp(new THREE.Color(0x7d93d6), n); hemi.groundColor.set(0xf3f6ff).lerp(new THREE.Color(0x3a4670), n);
+      key.intensity = THREE.MathUtils.lerp(1.65, 0.7, n); key.color.set(0xfff2dd).lerp(new THREE.Color(0xffc79a), d * 0.7).lerp(new THREE.Color(0xa9bcff), n);
       starMat.opacity = Math.max(0, n * 1.2 - 0.2);
     };
     applyEnv(envNow());
@@ -854,7 +854,7 @@ export function startStreet(mount: HTMLElement): () => void {
     let waveU = -1;
     const waveAmt = (bt: number) => { if (waveU < 0) return 0; const c = -40 + waveU * 330, d = (bt - c) / 22; return Math.exp(-d * d); };
     // snow flurry
-    const FLAKES = low ? 350 : 800, fx = new Float32Array(FLAKES), fz = new Float32Array(FLAKES), fy = new Float32Array(FLAKES), fph = new Float32Array(FLAKES);
+    const FLAKES = low ? 500 : 1100, fx = new Float32Array(FLAKES), fz = new Float32Array(FLAKES), fy = new Float32Array(FLAKES), fph = new Float32Array(FLAKES);
     const flakeGeo = new THREE.BufferGeometry(), fpos = new Float32Array(FLAKES * 3);
     { let r2 = 3; const q = () => ((r2 = (r2 * 16807) % 2147483647) / 2147483647); for (let i = 0; i < FLAKES; i++) { const p = at(-40 + q() * 330, 15 + q() * 150); fx[i] = p.x; fz[i] = p.z; fy[i] = q() * 55; fph[i] = q() * 6.28; } }
     flakeGeo.setAttribute("position", new THREE.BufferAttribute(fpos, 3));
@@ -926,11 +926,13 @@ export function startStreet(mount: HTMLElement): () => void {
       santa.arms[1].rotation.z = -2.7 + Math.sin(t * 6) * 0.35; santa.arms[1].rotation.x = 0; santa.arms[0].rotation.x = -0.9; santa.arms[0].rotation.z = 0.1; santa.head.rotation.y = Math.sin(t * 1.3) * 0.4;
       santa.tail.forEach((s2, i) => (s2.rotation.x = 0.2 + Math.sin(t * 5 + i) * 0.15));
     };
+    let fallY = 0, lastFlakeT = 0;
     const updateEvents = (t: number) => {
       const w = evt(t, 40, 9, 8); waveU = w;
       const f = evt(t, 55, 30, 20), fo = f < 0 ? 0 : Math.min(1, f * 8, (1 - f) * 8);
-      flakes.visible = fo > 0.01; flakeMat.opacity = fo * 0.85;
-      if (flakes.visible) { for (let i = 0; i < FLAKES; i++) { const y = ((fy[i] - t * 4.5 + 2000) % 55); fpos[i * 3] = fx[i] + Math.sin(t * 0.8 + fph[i]) * 1.6; fpos[i * 3 + 1] = y; fpos[i * 3 + 2] = fz[i] + Math.cos(t * 0.6 + fph[i]) * 1.2; } flakeGeo.attributes.position.needsUpdate = true; }
+      // it is always snowing; the flurry makes it fall faster, thicker and bigger
+      fallY += Math.max(0, t - lastFlakeT) * (4.5 + 6 * fo); lastFlakeT = t; flakes.visible = true; flakeMat.opacity = 0.85 + 0.15 * fo; flakeMat.size = 3.3 + 1.5 * fo;
+      { for (let i = 0; i < FLAKES; i++) { const y = ((fy[i] - fallY + 2000) % 55); fpos[i * 3] = fx[i] + Math.sin(t * 0.8 + fph[i]) * 1.6; fpos[i * 3 + 1] = y; fpos[i * 3 + 2] = fz[i] + Math.cos(t * 0.6 + fph[i]) * 1.2; } flakeGeo.attributes.position.needsUpdate = true; }
       const cyc = t < SLEIGH_OFFSET ? -1 : Math.floor((t - SLEIGH_OFFSET) / SLEIGH_PERIOD);
       if (cyc !== sleighCycle) { sleighCycle = cyc; sleighOn = cyc >= 0 && santaOk() && curEnv.night > 0.7; }
       const m = t - SLEIGH_OFFSET - cyc * SLEIGH_PERIOD, sU = sleighOn && cyc >= 0 && m < SLEIGH_DUR ? m / SLEIGH_DUR : -1;
