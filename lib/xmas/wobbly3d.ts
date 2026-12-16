@@ -180,6 +180,8 @@ export class Wobbly3D {
       for (const [g, c] of M) add(T, g.scale(ms, ms, 1).translate(mx, my, zf), c);
     }
     const torso = mesh(T); torso.scale.set(0.76, 1, 0.8); this.body.add(torso);
+    // a shoulder yoke: one wide, flat ellipsoid across the upper chest in the coat colour. It runs from the collar down to the top of each sleeve, so the shoulders grow out of the body in one smooth slope instead of a ball stuck on the side
+    const Y = pcs(); add(Y, ell(1.98, 0.9, 0.95, 0, 1.62, 0), c); this.body.add(mesh(Y));
     // arms (+ sleeves + mittens)
     for (const s of [-1, 1]) {
       const g = new THREE.Group(); g.position.set(s * 1.62, 1.9, 0);
