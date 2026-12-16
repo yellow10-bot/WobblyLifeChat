@@ -143,6 +143,7 @@ const dir = new THREE.Vector3(1, 0, -0.2).normalize(), SP = 42, X0 = -52, Z0 = -
 const nrm = new THREE.Vector3(-dir.z, 0, dir.x); if (nrm.z < 0) nrm.negate();
 const yaw = Math.atan2(nrm.x, nrm.z);
 const at = (t: number, off: number) => new THREE.Vector3(X0 + dir.x * t + nrm.x * off, 0, Z0 + dir.z * t + nrm.z * off);
+const WR = 1.4, NAVR = 1.7;           // how much room a Wobbly needs (body plus swinging arms) when walking past things / when planning a route
 const WALK_OFF = 23.3;                 // middle of the pavement
 const SW_H = 0.4, SW0 = 17, SW1 = 29.5, HB = 3.5;   // HB: how far the houses are set back from the street line to make room for the wider sidewalk   // sidewalk height and where it starts / ends across the street
 const RW0 = 47, RW1 = 50.4;                 // the slim sidewalk on the market side of the road
@@ -568,12 +569,14 @@ export function startStreet(mount: HTMLElement): () => void {
           }
         });
       }
+      const fps: [number, number, number][] = [];   // real footprint of every booth in its own units (half-width, back, front): awnings, signs and posts included
       const xfs: THREE.Matrix4[] = [], anch: V[][] = [], xf = new THREE.Matrix4(), qq = new THREE.Quaternion(), upY = V3(0, 1, 0);
       spots.forEach(([sx, sz, rot, kind, sk], si) => {
         const P: THREE.BufferGeometry[] = [], L: THREE.BufferGeometry[] = [], G: { p: V; c: string; k: number }[] = [];
         builders[kind](P, L, G, si);
         const pxs = si % 2 ? 6.3 : -6.3; P.push(cyl(0.2, 0.26, 15.2, pxs, 7.6, 3.6, "#5a4030", 6)); L.push(sph(0.55, pxs, 15.6, 3.6, "#ffd88a"));
         const an = [V3(pxs, 15.3, 3.6)];
+        { let hx = 0, zb = 1e9, zf = -1e9; for (const g of [...P, ...L]) { const a = g.getAttribute("position"); for (let i = 0; i < a.count; i++) { hx = Math.max(hx, Math.abs(a.getX(i))); zb = Math.min(zb, a.getZ(i)); zf = Math.max(zf, a.getZ(i)); } } fps.push([hx, zb, zf]); }
         xf.compose(V3(sx, 0, sz), qq.setFromAxisAngle(upY, rot), V3(sk, sk, sk)); xfs.push(xf.clone());
         P.forEach((g) => { g.applyMatrix4(xf); solid.push(g); }); L.forEach((g) => { g.applyMatrix4(xf); lit.push(g); });
         G.forEach((g) => { g.p.applyMatrix4(xf); gems.push(g); }); anch.push(an.map((v) => v.clone().applyMatrix4(xf)));
@@ -582,11 +585,11 @@ export function startStreet(mount: HTMLElement): () => void {
       {
         const toW = (lx: number, lz: number) => at(MT + lx, MO + lz);
         spots.forEach(([sx, sz, rot, , sk], si) => {
-          const side = si % 2 ? 1 : -1, sd = side * 2.9 * sk, v = toW(sx + Math.sin(rot) * 0.5 * sk + Math.cos(rot) * sd, sz + Math.cos(rot) * 0.5 * sk - Math.sin(rot) * sd), c = toW(sx + Math.sin(rot) * 6.6 * sk, sz + Math.cos(rot) * 6.6 * sk), face = yaw + rot, tc = MT + sx;
+          const side = si % 2 ? 1 : -1, sd = side * 2.9 * sk, v = toW(sx + Math.sin(rot) * 0.5 * sk + Math.cos(rot) * sd, sz + Math.cos(rot) * 0.5 * sk - Math.sin(rot) * sd), dist = Math.max(6.6 * sk, fps[si][2] * sk + WR + 0.45), c = toW(sx + Math.sin(rot) * dist, sz + Math.cos(rot) * dist), face = yaw + rot, tc = MT + sx;
           vendorSpots.push({ x: v.x, z: v.z, face, sk, si, side });
-          const bc = toW(sx, sz); stallBoxes.push({ x: bc.x, z: bc.z, c: Math.cos(face), s: Math.sin(face), hx: 6.4 * sk, z0: -3.6 * sk, z1: 4.1 * sk });
+          const bc = toW(sx, sz); stallBoxes.push({ x: bc.x, z: bc.z, c: Math.cos(face), s: Math.sin(face), hx: fps[si][0] * sk, z0: fps[si][1] * sk, z1: fps[si][2] * sk });
           const arc = si < 5, rowOk = si >= 5 && tc > 95 && tc < 146 && MO + sz < 135;
-          if (arc || rowOk) shopSpots.push({ x: c.x, z: c.z, face: face + Math.PI, si, via: arc ? undefined : at(tc + Math.sin(rot) * 6.6 * sk, 52.5) });
+          if (arc || rowOk) shopSpots.push({ x: c.x, z: c.z, face: face + Math.PI, si, via: arc ? undefined : at(tc + Math.sin(rot) * dist, 52.5) });
         });
       }
       let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
@@ -755,7 +758,7 @@ export function startStreet(mount: HTMLElement): () => void {
       else { k.mode = "idle"; k.clock = 0; k.until = 6; }
     };
     // ---------------- finding a way round the market: a straight line is fine until a stall row is in the way, then plan a route round it
-    const WR = 1.15, NAVR = 1.45, NC = 1;
+    const NC = 1;
     const nav = (() => {
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       const ext = (x: number, z: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
@@ -1110,7 +1113,7 @@ export function startStreet(mount: HTMLElement): () => void {
         step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
         render: () => renderer.render(sc, camera), renderWith: (c: THREE.Camera) => renderer.render(sc, c),
         setHour: (h: number) => { window.__xmasHour = h; curEnv = envNow(); applyEnv(curEnv); },
-        camera, crowd, vehs, vends, shopSpots, poles, stallBoxes, scene: sc,
+        camera, crowd, vehs, vends, shopSpots, poles, stallBoxes, slots, WP, scene: sc,
         snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
       };
     } else {
