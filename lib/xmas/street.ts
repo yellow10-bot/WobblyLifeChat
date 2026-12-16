@@ -320,9 +320,12 @@ export function startStreet(mount: HTMLElement): () => void {
       for (const [t0, t1, o0, o1, hmax] of REGIONS) {
         const big = t1 - t0 > 150, mid = Math.exp(-Math.pow(((t0 + t1) / 2 - 820) / 260, 2));
         const lf = low ? 1.1 : 1, nx = Math.max(1, Math.round((t1 - t0) / ((big ? 40 : 32) * lf))), ny = Math.max(1, Math.round((o1 - o0) / ((big ? 34 : 30) * lf)));
+        mk(t1 - t0 + 22, 0.5, o1 - o0 + 22, -0.47, at((t0 + t1) / 2, (o0 + o1) / 2), "#aab5c8", false);      // paved city ground under the whole section
         for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
           const cw = (t1 - t0) / nx, ch = (o1 - o0) / ny, w = cw * (0.8 + rnd() * 0.15), d = ch * (0.8 + rnd() * 0.15);
-          const h = Math.min(hmax, 40 + rnd() * 60 + mid * rnd() * (hmax - 80) + (rnd() < 0.12 ? 45 : 0));
+          const edge = Math.min(a, ny - 1 - b), ef = edge === 0 ? 0.42 : edge === 1 ? 0.78 : 1;   // low buildings at the edge, towers in the middle
+          let h = Math.min(hmax, 40 + rnd() * 60 + mid * rnd() * (hmax - 80) + (rnd() < 0.12 ? 45 : 0)) * ef;
+          h = Math.max(h, 16 + rnd() * 14);
           const tc = t0 + (a + 0.5) * cw, oc = o0 + (b + 0.5) * ch;
           // keep the streets clear
           if (big && Math.abs(tc - 620) < w / 2 + 9 || big && Math.abs(tc - 800) < w / 2 + 9 || big && Math.abs(oc + 38) < d / 2 + 9) continue;
@@ -332,6 +335,29 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       const merged = mergeGeometries(parts, false)!; parts.forEach((g) => g.dispose());
       const cityMesh = new THREE.Mesh(merged, cityMat); cityMesh.frustumCulled = false; sc.add(cityMesh); disposables.push(merged);
+    }
+
+    // trees and lamp posts lining the city streets
+    {
+      const lines: number[][] = [[300, -110, 1050, -110], [620, -98, 620, 22], [800, -98, 800, 22], [440, -38, 1000, -38], [520, -110, 520, -330], [690, -110, 690, -330], [838, -110, 838, -330], [428, 30, 428, -330], [620, 47, 620, 97], [800, 47, 800, 97]];
+      const spots: { x: number; z: number; k: number; lamp: boolean }[] = [];
+      let r = 5; const rr = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+      for (const [t0, o0, t1, o1] of lines) {
+        const len = Math.hypot(t1 - t0, o1 - o0), ux = (t1 - t0) / len, uo = (o1 - o0) / len;
+        for (let d = 14, n = 0; d < len - 8; d += 22, n++) for (const side of [-1, 1]) {
+          const t = t0 + ux * d - uo * side * 10, o = o0 + uo * d + ux * side * 10, p = at(t, o);
+          spots.push({ x: p.x, z: p.z, k: 0.3 + rr() * 0.12, lamp: n % 2 === 0 && side === 1 });
+        }
+      }
+      const trees = spots.filter((s2) => !s2.lamp), lamps = spots.filter((s2) => s2.lamp);
+      const tiers = [0, 1, 2].map((j) => new THREE.InstancedMesh(new THREE.ConeGeometry(5.2 - j * 1.2, 6.5, 8), new THREE.MeshLambertMaterial({ color: "#2f7a4f", flatShading: true }), trees.length));
+      const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.9, 3, 6), new THREE.MeshLambertMaterial({ color: "#5a4030" }), trees.length);
+      const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
+      trees.forEach((tr, i) => { tiers.forEach((tm, j) => { m4.compose(new THREE.Vector3(tr.x, (6 + j * 3.6) * tr.k, tr.z), q4, new THREE.Vector3(tr.k, tr.k, tr.k)); tm.setMatrixAt(i, m4); }); m4.compose(new THREE.Vector3(tr.x, 1.5 * tr.k, tr.z), q4, new THREE.Vector3(tr.k, tr.k, tr.k)); trunk.setMatrixAt(i, m4); });
+      [...tiers, trunk].forEach((o) => { o.frustumCulled = false; sc.add(o); disposables.push(o.geometry, o.material as THREE.Material, o); });
+      const lampsA = new THREE.InstancedMesh(lampGeo, lam, Math.max(1, lamps.length)), lampsB = new THREE.InstancedMesh(lampBulb, bas, Math.max(1, lamps.length));
+      lamps.forEach((l, i) => { m4.compose(new THREE.Vector3(l.x, 0, l.z), q4, new THREE.Vector3(0.9, 0.9, 0.9)); lampsA.setMatrixAt(i, m4); lampsB.setMatrixAt(i, m4); });
+      lampsA.count = lampsB.count = lamps.length; lampsA.frustumCulled = lampsB.frustumCulled = false; sc.add(lampsA, lampsB); disposables.push(lampsA, lampsB);
     }
     // mountains behind the houses
     for (let i = 0; i < 9; i++) { const h = 150 + ((i * 37) % 5) * 22, m = mountain(130 + (i % 3) * 25, h, i * 1.7); const p = at(-120 + i * 105, -420 - (i % 3) * 80); m.position.set(p.x, h / 2 - 2, p.z); sc.add(m); disposables.push(m.geometry, m.material as THREE.Material); }
