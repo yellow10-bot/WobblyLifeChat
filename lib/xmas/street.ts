@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Wobbly3D, WINTER, SANTA } from "./wobbly3d";
+import { buildCar, CAR_COLORS, type Car } from "./cars";
 
 declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmasSantaTest?: boolean; __xmas?: unknown } }
 
@@ -131,11 +132,14 @@ const WALK_OFF = 24.5;                 // middle of the pavement
 
 // ---------------------------------------------------------------- calm Wobblys
 type Slot = { x: number; z: number; face: number; group: number };
-type Mode = "idle" | "walk" | "turn";
+type Mode = "idle" | "walk" | "turn" | "go" | "wait" | "browse";
+const WSC = 0.5;                                  // size of every Wobbly on the street
+interface RP { x: number; z: number; wait?: boolean; browse?: number; face?: number; uncross?: boolean; spot?: number }
 class Walker {
   w: Wobbly3D; x = 0; z = 0; heading = 0; wantHeading = 0; mode: Mode = "idle"; slot = 0; target = 0;
   clock = 0; until = 0; phase = 0; speed = 0; wave = 0; look = 0; lookT = 0; lookNext = 0; gest = 0; gestNext = 0; mates = 0; trips = 0; lookDir = 1; seed: number;
-  constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(0.42); }
+  route: RP[] = []; cross = false; waitT = 0; clearT = 0; browseT = 0; browseFace = 0; browsing = -1; curSpot = -1; retSlot = -1; commuter = false; regular = false;
+  constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(WSC); }
 }
 
 const GROUPS = [42, 84, 126, 168, 210];           // centres along the street, each midway between two lamp posts
@@ -211,6 +215,39 @@ export function startStreet(mount: HTMLElement): () => void {
     for (const t of [620, 800]) { strip(t, -98, t, 22, 12, roadMat, 0.07, true); strip(t, 47, t, 97, 12, roadMat, 0.07, true); }   // streets inside the big city blocks
     strip(440, -38, 1000, -38, 12, roadMat, 0.07, true);
     for (let i = 0; i < NH; i++) strip(i * SP, 10.5, i * SP, 21, 5, pathMat, 0.045);      // walkway from each front door to the pavement
+    // ---- a proper road: edge lines, double yellow centre line, a zebra crosswalk with stop lines and warning signs
+    const CT = 42, LANE_NEAR = 42.5, LANE_FAR = 33.5;       // crosswalk position along the street; lane centres (cars drive on the right)
+    const blink: THREE.Mesh[] = [];
+    interface ShopSpot { x: number; z: number; face: number; si: number; via?: THREE.Vector3 }
+    const shopSpots: ShopSpot[] = [], vendorSpots: { x: number; z: number; face: number; sk: number; si: number; side: number }[] = [];
+    {
+      const ML: THREE.BufferGeometry[] = [], yaw0 = Math.atan2(-dir.z, dir.x), q0 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw0);
+      const mark = (t0: number, t1: number, o0: number, o1: number, c: string) => {
+        const g = new THREE.PlaneGeometry(t1 - t0, o1 - o0).rotateX(-Math.PI / 2), p = at((t0 + t1) / 2, (o0 + o1) / 2); p.y = 0.085;
+        g.applyMatrix4(new THREE.Matrix4().compose(p, q0, new THREE.Vector3(1, 1, 1))); ML.push(paint(g, c));
+      };
+      const gap = 6.5;
+      for (const [o, c, w] of [[30.4, "#e8edf6", 0.38], [45.6, "#e8edf6", 0.38], [37.55, "#e6bd48", 0.3], [38.45, "#e6bd48", 0.3]] as [number, string, number][]) {
+        mark(-260, CT - gap, o - w / 2, o + w / 2, c); mark(CT + gap, 720, o - w / 2, o + w / 2, c);
+      }
+      for (let i = 0; i < 8; i++) mark(CT - 3, CT + 3, 30.9 + i * 2.05, 31.9 + i * 2.05, "#f1f4fa");                  // zebra bars
+      mark(CT - 5.6, CT - 5.0, 38.7, 45.4, "#f1f4fa"); mark(CT + 5.0, CT + 5.6, 30.6, 37.3, "#f1f4fa");                // stop lines (right-hand traffic)
+      for (const t of [CT - 26, CT + 30, CT - 66, CT + 70, CT - 108, CT + 112]) {                                      // dashed-looking lane arrows are skipped; add short "bike-lane" ticks near the curb instead
+        mark(t, t + 7, 31.6, 31.85, "#e8edf6"); mark(t, t + 7, 44.2, 44.45, "#e8edf6");
+      }
+      const rm = new THREE.Mesh(mergeGeometries(ML)!, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      rm.frustumCulled = false; sc.add(rm); disposables.push(rm.geometry, rm.material as THREE.Material);
+      // warning signs on both kerbs
+            for (const [t, o, s2] of [[CT - 4.6, 29.9, 1], [CT + 4.6, 47.6, -1]] as [number, number, number][]) {
+        const p = at(t, o), g = new THREE.Group();
+        const parts: THREE.BufferGeometry[] = [box(0.3, 10, 0.3, 0, 5, 0, "#4a4f5a"), box(0.22, 3.4, 3.4, 0, 9.0, 0, "#f6f9ff"), box(0.3, 3.0, 3.0, 0, 9.0, 0, "#2a5fb5"),
+          paint(new THREE.SphereGeometry(0.42, 8, 6).translate(0.2, 9.9, 0.1), "#f6f9ff"), box(0.28, 1.2, 0.7, 0.2, 8.9, 0.1, "#f6f9ff"), box(0.28, 1.0, 0.25, 0.2, 7.95, -0.3, "#f6f9ff"), box(0.28, 1.0, 0.25, 0.2, 7.95, 0.45, "#f6f9ff"), box(0.28, 0.25, 1.0, 0.2, 9.05, -0.55, "#f6f9ff"), box(0.28, 0.25, 1.0, 0.2, 9.05, 0.75, "#f6f9ff"),
+          box(0.3, 0.5, 2.0, 0, 11.4, 0, "#2a2d36")];
+        const sm2 = new THREE.Mesh(mergeGeometries(parts)!, lam); g.add(sm2); disposables.push(sm2.geometry);
+        for (const dz of [-0.6, 0.6]) { const bl = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: "#ffb020" })); bl.position.set(0.1, 11.4, dz); g.add(bl); blink.push(bl); disposables.push(bl.geometry, bl.material as THREE.Material); }
+        g.position.copy(p); g.rotation.y = yaw0 + (s2 > 0 ? 0 : Math.PI); sc.add(g);
+      }
+    }
     // houses + lamp posts
     const walls = ["#b5483d", "#3f7a62", "#35568a", "#d1a23c", "#6f5d94"];
     const lampGeo = mergeGeometries([box(0.6, 11, 0.6, 0, 5.5, 0, "#232733"), box(2.2, 0.5, 2.2, 0, 0.25, 0, "#232733"), box(1.8, 0.5, 1.8, 0, 11.2, 0, "#232733")])!, lampBulb = mergeGeometries([box(1.4, 1.8, 1.4, 0, 10.2, 0, "#ffe2a0")])!;
@@ -494,6 +531,16 @@ export function startStreet(mount: HTMLElement): () => void {
         P.forEach((g) => { g.applyMatrix4(xf); solid.push(g); }); L.forEach((g) => { g.applyMatrix4(xf); lit.push(g); });
         G.forEach((g) => { g.p.applyMatrix4(xf); gems.push(g); }); anch.push(an.map((v) => v.clone().applyMatrix4(xf)));
       });
+      // where shopkeepers stand (behind the counter) and where shoppers browse (in front of it, facing it)
+      {
+        const toW = (lx: number, lz: number) => at(MT + lx, MO + lz);
+        spots.forEach(([sx, sz, rot, , sk], si) => {
+          const side = si % 2 ? 1 : -1, sd = side * 2.9 * sk, v = toW(sx + Math.sin(rot) * 0.5 * sk + Math.cos(rot) * sd, sz + Math.cos(rot) * 0.5 * sk - Math.sin(rot) * sd), c = toW(sx + Math.sin(rot) * 6.6 * sk, sz + Math.cos(rot) * 6.6 * sk), face = yaw + rot, tc = MT + sx;
+          vendorSpots.push({ x: v.x, z: v.z, face, sk, si, side });
+          const arc = si < 5, rowOk = si >= 5 && tc > 95 && tc < 146 && MO + sz < 135;
+          if (arc || rowOk) shopSpots.push({ x: c.x, z: c.z, face: face + Math.PI, si, via: arc ? undefined : at(tc + Math.sin(rot) * 6.6 * sk, 52.5) });
+        });
+      }
       let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
       // thin string lights between neighbouring booths
       {
@@ -551,32 +598,157 @@ export function startStreet(mount: HTMLElement): () => void {
     const takenSlot = new Set<number>();
     const freeSlot = (g?: number) => { const c = slots.map((_, i) => i).filter((i) => !takenSlot.has(i) && (g === undefined || slots[i].group === g)); return c.length ? c[0] : -1; };
     const rng = (a: number, b: number) => a + Math.random() * (b - a);
-    for (let i = 0; i < count; i++) {
-      const wk = new Walker(i); const s = freeSlot(Math.floor(i / 2) % GROUPS.length); wk.slot = s; takenSlot.add(s);
-      wk.x = slots[s].x; wk.z = slots[s].z; wk.heading = wk.wantHeading = slots[s].face; wk.until = 3 + i * 1.6; wk.lookNext = 6 + i * 1.3; wk.gestNext = 4 + i * 0.8;
+    const nReg = low ? 3 : 5;
+    for (let i = 0; i < count + nReg; i++) {
+      const wk = new Walker(i); wk.regular = i >= count; wk.commuter = !wk.regular && i % 2 === 0;
+      const s = wk.regular ? -1 : freeSlot(Math.floor(i / 2) % GROUPS.length); wk.slot = s; if (s >= 0) takenSlot.add(s);
+      if (s >= 0) { wk.x = slots[s].x; wk.z = slots[s].z; wk.heading = wk.wantHeading = slots[s].face; }
+      wk.until = 3 + i * 1.6; wk.lookNext = 6 + i * 1.3; wk.gestNext = 4 + i * 0.8;
       wk.w.root.position.set(wk.x, 0, wk.z); sc.add(wk.w.root); crowd.push(wk);
       const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 20), new THREE.MeshBasicMaterial({ color: "#3a4666", transparent: true, opacity: 0.3 })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.12; wk.w.root.add(sh);
       disposables.push(sh.geometry, sh.material as THREE.Material);
       wk.w.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m !== sh) { disposables.push(m.geometry); const mm = m.material; (Array.isArray(mm) ? mm : [mm]).forEach((x) => disposables.push(x)); } });
     }
     const baseBodyY = crowd[0].w.body.position.y;
-    const moving = () => crowd.filter((k) => k.mode !== "idle").length;
+    const moving = () => crowd.filter((k) => k.mode === "walk" || k.mode === "turn" || k.mode === "go").length;
     const MAX_MOVING = 5;
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     const WALK = 5.6 * CALM;   // world units per second — a slow stroll
 
+    // ---------------- traffic: detailed cars that drive both ways past the crosswalk and give way to anybody on it
+    const carYaw = Math.atan2(-dir.z, dir.x), T_MIN = -90, T_MAX = 330;
+    interface Veh { m: Car; t: number; v: number; vPrev: number; dirn: 1 | -1; lane: number; vMax: number; heads: THREE.Sprite[]; tails: THREE.Sprite[]; pool: THREE.Mesh; ph: number }
+    const vehs: Veh[] = [];
+    {
+      const plan: [0 | 1 | 2 | 3, string, 1 | -1][] = low ? [[0, CAR_COLORS[1], 1], [2, CAR_COLORS[0], -1], [3, "#eef2f8", 1]] : [[0, CAR_COLORS[1], 1], [2, CAR_COLORS[0], -1], [3, "#eef2f8", 1], [1, CAR_COLORS[3], -1]];
+      plan.forEach(([kind, col, dn], i) => {
+        const m = buildCar(kind, col); disposables.push({ dispose: m.dispose } as unknown as THREE.Material);
+        const mk = (c: number, size: number, p: THREE.Vector3) => { const mat = new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(mat); sp.position.copy(p); sp.scale.set(size, size, 1); m.g.add(sp); disposables.push(mat); return sp; };
+        const heads = m.heads.map((p) => mk(0xfff0c0, 6.5, p)), tails = m.tails.map((p) => mk(0xff3030, 3.8, p));
+        const pmat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffeab8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }), pgeo = new THREE.PlaneGeometry(30, 15).rotateX(-Math.PI / 2);
+        const pool = new THREE.Mesh(pgeo, pmat); pool.position.set(m.L / 2 + 12, 0.1, 0); m.g.add(pool); disposables.push(pmat, pgeo);
+        const span = T_MAX - T_MIN, lanePos = dn > 0 ? Math.floor(i / 2) : Math.floor(i / 2);
+        vehs.push({ m, t: T_MIN + span * ((lanePos + 0.35 + (i % 2) * 0.1) / Math.ceil(plan.length / 2)), v: 0, vPrev: 0, dirn: dn, lane: dn > 0 ? LANE_NEAR : LANE_FAR, vMax: 20 + (i % 3) * 3, heads, tails, pool, ph: i * 1.7 });
+        sc.add(m.g);
+      });
+    }
+    const roadClear = () => vehs.every((c) => { const d = (CT - c.t) * c.dirn; return !(d > -16 && d < 80); });
+    const tickCars = (dt: number, time: number) => {
+      const pedOn = crowd.some((k) => k.cross), nk = Math.min(1, Math.max(curEnv.night, curEnv.dusk * 0.7) * 1.3);
+      for (const c of vehs) {
+        let target = c.vMax;
+        for (const o of vehs) { if (o === c || o.dirn !== c.dirn) continue; const gap = (o.t - c.t) * c.dirn - (o.m.L + c.m.L) / 2; if (gap > -2 && gap < 36) target = Math.min(target, Math.max(0, (gap - 9) * 1.3)); }
+        if (pedOn) { const dStop = (CT - c.t) * c.dirn - c.m.L / 2 - 6; if (dStop > -3 && dStop < 55) target = Math.min(target, Math.max(0, dStop - 1.5) * 1.1); }
+        c.v += Math.max(-18 * dt, Math.min(6 * dt, target - c.v)); if (c.v < 0.05 && target === 0) c.v = 0;
+        c.t += c.dirn * c.v * dt;
+        if ((c.dirn > 0 && c.t > T_MAX) || (c.dirn < 0 && c.t < T_MIN)) { c.t = c.dirn > 0 ? T_MIN - Math.random() * 25 : T_MAX + Math.random() * 25; c.vMax = 20 + Math.random() * 7; c.v = c.vMax * 0.8; }
+        const p = at(c.t, c.lane), g = c.m.g; g.position.set(p.x, 0.06, p.z); g.rotation.y = carYaw + (c.dirn < 0 ? Math.PI : 0);
+        for (const w of c.m.wheels) w.rotation.z -= (c.v * dt) / c.m.R;
+        const acc = dt > 0 ? (c.v - c.vPrev) / dt : 0; c.vPrev = c.v;
+        const b = c.m.body; b.rotation.z += (Math.max(-0.05, Math.min(0.03, acc * 0.0035)) - b.rotation.z) * Math.min(1, dt * 6); b.position.y = Math.sin(time * 11 + c.ph) * 0.03 * Math.min(1, c.v / 10);
+        const braking = acc < -2 ? 0.45 : 0;
+        for (const h of c.heads) (h.material as THREE.SpriteMaterial).opacity = nk * 0.95; for (const tl of c.tails) (tl.material as THREE.SpriteMaterial).opacity = 0.22 + nk * 0.45 + braking;
+        (c.pool.material as THREE.MeshBasicMaterial).opacity = nk * 0.5;
+      }
+    };
+
+    // ---------------- the market: shopkeepers behind the counters, shoppers at the stalls
+    interface Vend { w: Wobbly3D; seed: number; cust: Walker | null; serve: number; si: number; side: number }
+    const vends: Vend[] = [], vendBy = new Map<number, Vend>();
+    {
+      const order = vendorSpots.map((_, i) => i), cap = low ? 5 : 12;
+      order.slice(0, cap).forEach((si, n) => {
+        const vs = vendorSpots[si], w = new Wobbly3D(WINTER[(n * 3 + 2) % WINTER.length]); w.root.scale.setScalar(WSC * vs.sk);
+        w.root.position.set(vs.x, 0, vs.z); w.root.rotation.y = vs.face; sc.add(w.root);
+        w.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { disposables.push(m.geometry); const mm = m.material; (Array.isArray(mm) ? mm : [mm]).forEach((x) => disposables.push(x)); } });
+        const v: Vend = { w, seed: n * 2.3 + 0.7, cust: null, serve: 0, si, side: vs.side }; vends.push(v); vendBy.set(si, v);
+      });
+    }
+    const tickVend = (v: Vend, dt: number, t: number) => {
+      const w = v.w; v.serve += ((v.cust ? 1 : 0) - v.serve) * Math.min(1, dt * 3); const sv = v.serve, s0 = v.seed;
+      w.stand(t + s0, 0.1);
+      const tidy = Math.sin(t * 1.7 + s0) * 0.5 + 0.5, tidy2 = Math.sin(t * 2.2 + s0 * 2) * 0.5 + 0.5;
+      w.arms[0].rotation.x = (-0.5 - tidy * 0.55) * (1 - sv * 0.5); w.arms[0].rotation.z = 0.1 + Math.sin(t * 1.1 + s0) * 0.08;
+      w.arms[1].rotation.x = -0.45 - tidy2 * 0.5 - sv * (0.55 + Math.sin(t * 2.4 + s0) * 0.18); w.arms[1].rotation.z = -0.1;
+      w.head.rotation.y = (1 - sv) * Math.sin(t * 0.42 + s0 * 3) * 0.65 + sv * (-v.side * 0.45 + Math.sin(t * 1.3 + s0) * 0.12); w.head.rotation.x = 0.06 + sv * 0.12 + Math.sin(t * 0.9 + s0) * 0.04;
+      w.body.position.y = baseBodyY + (Math.sin(t * 1.5 + s0) * 0.5 + 0.5) * 0.1; w.body.rotation.z = Math.sin(t * 0.8 + s0) * 0.02;
+      w.legs[0].rotation.x = 0; w.legs[1].rotation.x = 0;
+    };
+    const spotTaken = new Set<number>();
+    const pickSpot = (avoid = -1) => { const c = shopSpots.map((_, i) => i).filter((i) => !spotTaken.has(i) && i !== avoid); return c.length ? c[Math.floor(Math.random() * c.length)] : -1; };
+    const P2 = (v: THREE.Vector3, extra: Partial<RP> = {}): RP => ({ x: v.x, z: v.z, ...extra });
+    const WP = { out0: at(CT - 1.7, 28.7), out1: at(CT - 1.7, 47.9), back0: at(CT + 1.7, 48.6), back1: at(CT + 1.7, 28.7) };
+    const toSpot = (i: number, dur: number): RP[] => { const sp = shopSpots[i]; spotTaken.add(i); return [...(sp.via ? [P2(sp.via)] : []), { x: sp.x, z: sp.z, browse: dur, face: sp.face, spot: i }]; };
+    const fromSpot = (i: number): RP[] => { const sp = shopSpots[i]; return sp.via ? [P2(sp.via)] : []; };
+    const startTrip = (k: Walker) => {
+      const a = pickSpot(); if (a < 0) return false;
+      const r: RP[] = [P2(WP.out0, { wait: true, face: yaw }), P2(WP.out1, { uncross: true }), ...toSpot(a, 9 + Math.random() * 7)];
+      let last = a;
+      if (Math.random() < 0.55) { const b = pickSpot(a); if (b >= 0) { r.push(...fromSpot(a), ...toSpot(b, 8 + Math.random() * 6)); last = b; } }
+      const rs = freeSlot(); if (rs < 0) { spotTaken.delete(a); return false; }
+      takenSlot.delete(k.slot); takenSlot.add(rs); k.retSlot = rs; k.slot = rs;
+      r.push(...fromSpot(last), P2(WP.back0, { wait: true, face: yaw + Math.PI }), P2(WP.back1, { uncross: true }), { x: slots[rs].x, z: slots[rs].z, face: slots[rs].face });
+      k.route = r; k.mode = "go"; k.clock = 0; return true;
+    };
+    const planNext = (k: Walker) => {
+      const b = pickSpot(k.curSpot); if (b < 0) { k.mode = "browse"; k.browseT = 2; k.browseFace = k.heading; return; }
+      k.route = [...(k.curSpot >= 0 ? fromSpot(k.curSpot) : []), ...toSpot(b, 9 + Math.random() * 9)]; k.mode = "go";
+    };
+    const finishRoute = (k: Walker) => {
+      if (k.retSlot >= 0) { k.slot = k.retSlot; k.retSlot = -1; k.mode = "idle"; k.clock = 0; k.until = (9 + (k.i % 3) * 2.5) / CALM; k.trips++; k.wantHeading = slots[k.slot].face; k.wave = 1; k.cross = false; }
+      else if (k.regular) planNext(k);
+      else { k.mode = "idle"; k.clock = 0; k.until = 6; }
+    };
+    const routeTick = (k: Walker, dt: number) => {
+      const slow = () => { k.speed += (0 - k.speed) * Math.min(1, dt * 3); if (k.speed < 0.05) k.speed = 0; };
+      if (k.mode === "browse") {
+        slow(); k.wantHeading = k.browseFace; k.browseT -= dt;
+        if (k.browseT <= 0) {
+          if (k.browsing >= 0) { spotTaken.delete(k.browsing); const v = vendBy.get(shopSpots[k.browsing].si); if (v && v.cust === k) v.cust = null; k.curSpot = k.browsing; k.browsing = -1; }
+          k.mode = "go"; if (!k.route.length) finishRoute(k);
+        }
+        return;
+      }
+      if (k.mode === "wait") {
+        slow(); k.waitT += dt;
+        if (roadClear() || k.waitT > 28) { k.clearT += dt; if (k.clearT > 0.45) { k.mode = "go"; k.cross = true; } } else k.clearT = 0;
+        return;
+      }
+      const p = k.route[0]; if (!p) { finishRoute(k); return; }
+      const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz), stopHere = p.wait || p.browse !== undefined || k.route.length === 1;
+      k.wantHeading = Math.atan2(dx, dz);
+      if (d < (stopHere ? 0.3 : 0.9)) {
+        k.route.shift(); if (p.uncross) k.cross = false;
+        if (p.wait) { k.mode = "wait"; k.waitT = 0; k.clearT = 0; k.browseFace = p.face ?? k.heading; k.wantHeading = k.browseFace; return; }
+        if (p.browse !== undefined) { k.mode = "browse"; k.browseT = p.browse; k.browseFace = p.face ?? k.heading; k.browsing = p.spot ?? -1; const v = p.spot !== undefined ? vendBy.get(shopSpots[p.spot].si) : undefined; if (v) v.cust = k; return; }
+        if (!k.route.length) finishRoute(k);
+        return;
+      }
+      const sp = stopHere ? Math.min(WALK, d * 1.4 + 0.6) : WALK;
+      k.speed += (sp - k.speed) * Math.min(1, dt * 2.2);
+      k.x += (dx / d) * k.speed * dt; k.z += (dz / d) * k.speed * dt; k.phase += k.speed * dt * 1.5;
+    };
+
+    crowd.filter((k) => k.regular).forEach((k, n) => {       // regulars start out already at a stall
+      const i = pickSpot(); if (i < 0) { k.w.root.visible = false; return; }
+      const sp = shopSpots[i]; spotTaken.add(i); k.x = sp.x; k.z = sp.z; k.heading = k.wantHeading = sp.face; k.mode = "browse"; k.browsing = i; k.curSpot = i; k.browseFace = sp.face; k.browseT = 3 + n * 2.4;
+      const v = vendBy.get(sp.si); if (v) v.cust = k; k.w.root.position.set(k.x, 0, k.z);
+    });
     const tickWalker = (k: Walker, dt: number, t: number) => {
       k.clock += dt;
       const w = k.w;
+      const routed = k.mode === "go" || k.mode === "wait" || k.mode === "browse";
+      if (routed) routeTick(k, dt);
       // ---- decisions
-      if (k.mode === "idle" && k.clock > k.until && moving() < MAX_MOVING && !reduce) {
+      if (!routed && k.mode === "idle" && k.clock > k.until && moving() < MAX_MOVING && !reduce) {
+        if (k.commuter && k.trips % 3 === 0 && startTrip(k)) return tickWalker(k, 0, t);
         // wander to another slot, usually in a neighbouring group so there is somebody to chat with
         const here = slots[k.slot].group, dn = (k.trips + k.i) % 2 ? -1 : 1, g = here + dn >= 0 && here + dn < GROUPS.length ? here + dn : here - dn;
         const s = freeSlot(g) >= 0 ? freeSlot(g) : freeSlot();
         if (s >= 0) { takenSlot.delete(k.slot); takenSlot.add(s); k.target = s; k.mode = "turn"; k.clock = 0; }
         else k.until = k.clock + 3;
       }
-      if (k.mode === "turn") {
+      if (routed) { /* the route handles movement */ } else if (k.mode === "turn") {
         const tg = slots[k.target]; k.wantHeading = Math.atan2(tg.x - k.x, tg.z - k.z);
         if (Math.abs(wrap(k.wantHeading - k.heading)) < 0.08) { k.mode = "walk"; k.clock = 0; }
       } else if (k.mode === "walk") {
@@ -593,7 +765,7 @@ export function startStreet(mount: HTMLElement): () => void {
         k.speed += (0 - k.speed) * Math.min(1, dt * 3);
         if (k.speed < 0.05) k.speed = 0;
       }
-      k.heading += wrap(k.wantHeading - k.heading) * Math.min(1, dt * (k.mode === "walk" ? 3 : 2.2));
+      k.heading += wrap(k.wantHeading - k.heading) * Math.min(1, dt * (k.mode === "walk" || k.mode === "go" ? 3 : 2.2));
       // ---- idle chat: turn toward whoever shares the group
       if (k.mode === "idle") {
         const sl = slots[k.slot]; k.wantHeading = sl.face;
@@ -615,6 +787,11 @@ export function startStreet(mount: HTMLElement): () => void {
         k.wave = Math.max(0, k.wave - dt / 2.6);
         const up = Math.min(1, k.wave * 6, (1 - k.wave) * 6);
         a1x = 0; a1z = -armBase + (2.7 + Math.sin(t * 7) * 0.25) * up + armBase * up;
+      }
+      if (k.mode === "wait") { hy = Math.sin(t * 1.5 + k.seed) * 0.9; hx = 0.03; }      // looks both ways before crossing
+      if (k.mode === "browse") {                                                         // studies the stall, reaches for something now and then
+        const rch = Math.max(0, Math.sin(t * 0.6 + k.seed * 2)); hx = 0.22 + Math.sin(t * 1.1 + k.seed) * 0.06; hy = Math.sin(t * 0.55 + k.seed * 3) * 0.5;
+        a1x = -1.15 * rch; a1z = -armBase - 0.25 * rch; if (rch > 0.3) hx = 0.32;
       }
       w.stand(t + k.seed, armBase);                       // scarf sway; limbs set just below
       w.legs[0].rotation.x = sw * 0.7 * walkAmt; w.legs[1].rotation.x = swl * 0.7 * walkAmt;
@@ -726,8 +903,6 @@ export function startStreet(mount: HTMLElement): () => void {
       flyer.add(santa.root);
     }
     sleigh.scale.setScalar(2.3); sleigh.rotation.order = "YZX"; sleigh.visible = false; sc.add(sleigh);
-    const trail: THREE.Sprite[] = [];
-    for (let i = 0; i < 18; i++) { const m = new THREE.SpriteMaterial({ map: glowTex, color: [0xffd24a, 0xff7a7a, 0xfff1d0, 0x9fe0ff][i % 4], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(m); sp.visible = false; sc.add(sp); trail.push(sp); disposables.push(m); }
     const sA = at(430, 340), sB = at(30, -230), pathP = new THREE.Vector3(), pathQ = new THREE.Vector3();
     const pathAt = (u: number, out: THREE.Vector3) => { out.lerpVectors(sA, sB, u); out.y = 82 + 20 * (1 - u) + Math.sin(u * 14) * 4; out.x += Math.sin(u * 9) * 14; out.z += Math.cos(u * 9) * 8; return out; };
     const santaOk = () => { if (window.__xmasSantaTest) return true; const d = new Date(), y = d.getFullYear(); return [y - 1, y, y + 1].every((yr) => Math.abs((d.getTime() - new Date(yr, 11, 25).getTime()) / 864e5) > 5); };
@@ -743,8 +918,6 @@ export function startStreet(mount: HTMLElement): () => void {
       flyer.position.y = Math.sin(t * 3) * 0.3;
       santa.arms[1].rotation.z = -2.7 + Math.sin(t * 6) * 0.35; santa.arms[1].rotation.x = 0; santa.arms[0].rotation.x = -0.9; santa.arms[0].rotation.z = 0.1; santa.head.rotation.y = Math.sin(t * 1.3) * 0.4;
       santa.tail.forEach((s2, i) => (s2.rotation.x = 0.2 + Math.sin(t * 5 + i) * 0.15));
-      const tmp3 = new THREE.Vector3();
-      trail.forEach((sp, i) => { const back = Math.max(0, u - (i + 1) * 0.011); pathAt(back, tmp3); sp.visible = true; sp.position.copy(tmp3); sp.position.y += 1.5 + Math.sin(t * 4 + i) * 1.2; const sz = 13 - i * 0.55 + Math.sin(t * 6 + i * 2) * 1.2; sp.scale.set(sz, sz, 1); (sp.material as THREE.SpriteMaterial).opacity = Math.min(1, u * 10, (1 - u) * 10) * (1 - i / 19) * 0.75; });
     };
     const updateEvents = (t: number) => {
       const w = evt(t, 40, 9, 8); waveU = w;
@@ -755,7 +928,7 @@ export function startStreet(mount: HTMLElement): () => void {
       if (cyc !== sleighCycle) { sleighCycle = cyc; sleighOn = cyc >= 0 && santaOk() && curEnv.night > 0.7; }
       const m = t - SLEIGH_OFFSET - cyc * SLEIGH_PERIOD, sU = sleighOn && cyc >= 0 && m < SLEIGH_DUR ? m / SLEIGH_DUR : -1;
       sleigh.visible = sU >= 0;
-      if (sU >= 0) tickSleigh(t, sU); else trail.forEach((sp) => (sp.visible = false));
+      if (sU >= 0) tickSleigh(t, sU);
     };
     const animateFestive = (t: number) => {
       const n = curEnv.night, glow = 0.5 + 0.9 * n;
@@ -775,7 +948,10 @@ export function startStreet(mount: HTMLElement): () => void {
     const step = (dt: number) => {
       time += dt; envClock += dt; updateEvents(time); animateFestive(time);
       if (envClock > 0.5) { envClock = 0; curEnv = envNow(); applyEnv(curEnv); }
+      tickCars(dt, time);
       for (const k of crowd) tickWalker(k, dt, time);
+      for (const v of vends) tickVend(v, dt, time);
+      { const on = Math.floor(time * 1.8) % 2; blink.forEach((m, i) => (m.material as THREE.MeshBasicMaterial).color.set(i % 2 === on ? "#ffb020" : "#3a2a10")); }
       place(time);
     };
     const frame = (now: number) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); renderer.render(sc, camera); raf = requestAnimationFrame(frame); };
@@ -787,7 +963,7 @@ export function startStreet(mount: HTMLElement): () => void {
         step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
         render: () => renderer.render(sc, camera), renderWith: (c: THREE.Camera) => renderer.render(sc, c),
         setHour: (h: number) => { window.__xmasHour = h; curEnv = envNow(); applyEnv(curEnv); },
-        camera, crowd, scene: sc,
+        camera, crowd, vehs, vends, shopSpots, scene: sc,
         snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
       };
     } else {
