@@ -365,11 +365,12 @@ export function startStreet(mount: HTMLElement): () => void {
       const cone = (r: number, h: number, x: number, y: number, z: number, c: string) => paint(new THREE.ConeGeometry(r, h, 9).translate(x, y, z), c);
       const goods = ["#d9534f", "#f2c14e", "#4f9d69", "#8b5a3c", "#e9eef7", "#c9732f"];
       // [x along the road, z across it, turn, canopy colour] in market space; stalls face roughly toward the road (turn ~ PI)
+      const Q = -Math.PI / 2;   // facing back down the road toward the camera, each turned a bit differently
       const stalls: [number, number, number, string][] = [
-        [-105, -3, Math.PI + 0.25, "#c23b3b"], [-75, 5, Math.PI - 0.5, "#2f7d4f"], [-45, -4, Math.PI + 0.1, "#2f7d4f"], [-15, 6, Math.PI + 0.6, "#c23b3b"],
-        [30, -3, Math.PI - 0.3, "#c23b3b"], [60, 5, Math.PI + 0.4, "#2f7d4f"], [90, -4, Math.PI, "#2f7d4f"], [120, 4, Math.PI - 0.4, "#c23b3b"],
+        [-105, -3, Q - 0.45, "#c23b3b"], [-75, 5, Q + 0.35, "#2f7d4f"], [-45, -4, Q - 0.15, "#2f7d4f"], [-15, 6, Q + 0.5, "#c23b3b"],
+        [30, -3, Q - 0.4, "#c23b3b"], [60, 5, Q + 0.2, "#2f7d4f"], [90, -4, Q - 0.25, "#2f7d4f"], [120, 4, Q + 0.45, "#c23b3b"],
       ];
-      const xf = new THREE.Matrix4();
+      const xf = new THREE.Matrix4(), xfs: THREE.Matrix4[] = [];
       stalls.forEach(([sx, sz, rot, cc], si) => {
         const part: THREE.BufferGeometry[] = [], pl: THREE.BufferGeometry[] = [], wood = "#6b4a33";
         part.push(box(10, 7.2, 0.4, 0, 3.6, -3, wood), box(9.6, 3.2, 1.6, 0, 1.7, 2.2, wood), box(10.2, 0.4, 2.0, 0, 3.4, 2.2, "#e9eef7"));
@@ -378,7 +379,7 @@ export function startStreet(mount: HTMLElement): () => void {
         for (let g = 0; g < 7; g++) part.push(box(0.9 + (g % 3) * 0.3, 0.9 + ((g + si) % 3) * 0.35, 0.9, -4 + g * 1.3, 3.6 + 0.6 + ((g + si) % 3) * 0.17, 2.2, goods[(g + si) % goods.length]));
         for (const lx of [-3, 3]) pl.push(box(0.9, 1.3, 0.9, lx, 5.9, 2.6, "#ffd88a"));
         for (const bx of [-7.2, 7.4]) part.push(paint(new THREE.CylinderGeometry(1.2, 1.2, 2.2, 10).translate(bx, 1.1, 3.2), "#7d5233"), paint(new THREE.CylinderGeometry(1.0, 1.0, 0.2, 10).translate(bx, 2.25, 3.2), "#f6f9ff"));
-        xf.makeRotationY(rot).setPosition(sx, 0, sz);
+        xf.makeRotationY(rot).setPosition(sx, 0, sz); xfs.push(xf.clone());
         part.forEach((g) => { g.applyMatrix4(xf); solid.push(g); }); pl.forEach((g) => { g.applyMatrix4(xf); lit.push(g); });
         for (let b2 = 0; b2 < 9; b2++) gems.push({ p: new THREE.Vector3(-5 + b2 * 1.25, 6.55, 3.85).applyMatrix4(xf), c: BULB_COLS[(b2 + si) % BULB_COLS.length], k: 1 });
       });
@@ -389,6 +390,23 @@ export function startStreet(mount: HTMLElement): () => void {
       lit.push(box(2.4, 2.4, 0.7, tx, 25.6, tz, "#ffd24a"), box(2.4, 2.4, 0.7, tx, 25.6, tz, "#ffd24a", Math.PI / 4));
       let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
       for (let o = 0; o < 34; o++) { const j = Math.floor(rr() * 4), u = 0.15 + rr() * 0.6, rad = (6.4 - j * 1.45) * (1 - u) + 0.3, a2 = rr() * 6.283; gems.push({ p: new THREE.Vector3(tx + Math.cos(a2) * rad, 0.5 + j * 5.0 + u * 8.2 + 0.5, tz + Math.sin(a2) * rad), c: BULB_COLS[o % BULB_COLS.length], k: 1.5 }); }
+      // string lights everywhere: swags from stall to stall, to the tree, and a few wild extras
+      {
+        const anchors = xfs.map((m) => [new THREE.Vector3(-5.2, 7.4, 3.2).applyMatrix4(m), new THREE.Vector3(5.2, 7.4, 3.2).applyMatrix4(m), new THREE.Vector3(-5.2, 7.4, -3.2).applyMatrix4(m), new THREE.Vector3(5.2, 7.4, -3.2).applyMatrix4(m), new THREE.Vector3(0, 10.2, 0).applyMatrix4(m)]);
+        const treeTop = [new THREE.Vector3(tx, 24, tz), new THREE.Vector3(tx, 17, tz), new THREE.Vector3(tx, 11, tz)];
+        const strands: [THREE.Vector3, THREE.Vector3, number][] = [];
+        const pick = (i: number) => anchors[i][Math.floor(rr() * 5)];
+        for (let i = 0; i < anchors.length; i++) {
+          for (let k = 0; k < 3; k++) { if (i + 1 < anchors.length) strands.push([pick(i), pick(i + 1), 2 + rr() * 4]); }
+          if (i + 2 < anchors.length) { strands.push([pick(i), pick(i + 2), 3 + rr() * 5]); strands.push([pick(i), pick(i + 2), 5 + rr() * 6]); }
+          if (i + 3 < anchors.length) strands.push([pick(i), pick(i + 3), 4 + rr() * 6]);
+          strands.push([pick(i), treeTop[Math.floor(rr() * 3)], 3 + rr() * 6]);
+          strands.push([anchors[i][0], anchors[i][1], 1.5 + rr() * 2]); strands.push([anchors[i][2], anchors[i][3], 1.5 + rr() * 2]);
+        }
+        for (let k = 0; k < 8; k++) { const a1 = Math.floor(rr() * anchors.length), a2 = Math.floor(rr() * anchors.length); if (a1 !== a2) strands.push([pick(a1), pick(a2), 4 + rr() * 8]); }
+        let nb2 = 0; const tmpV = new THREE.Vector3();
+        strands.forEach(([p0, p1, sag]) => { const L = p0.distanceTo(p1); const n = Math.max(3, Math.floor(L / 1.1)); for (let q = 1; q < n; q++) { const u = q / n; tmpV.lerpVectors(p0, p1, u); tmpV.y -= Math.sin(u * Math.PI) * sag; gems.push({ p: tmpV.clone(), c: BULB_COLS[(nb2++ + Math.floor(rr() * 3)) % BULB_COLS.length], k: 0.95 }); } });
+      }
       const mg = new THREE.Group(); mg.position.copy(at(200, 82)); mg.rotation.y = yaw; sc.add(mg);
       const sm = new THREE.Mesh(mergeGeometries(solid)!, lam), lm = new THREE.Mesh(mergeGeometries(lit)!, bas);
       sm.frustumCulled = lm.frustumCulled = false; mg.add(sm, lm); disposables.push(sm.geometry, lm.geometry);
@@ -415,7 +433,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const rng = (a: number, b: number) => a + Math.random() * (b - a);
     for (let i = 0; i < count; i++) {
       const wk = new Walker(i); const s = freeSlot(Math.floor(i / 2) % GROUPS.length); wk.slot = s; takenSlot.add(s);
-      wk.x = slots[s].x; wk.z = slots[s].z; wk.heading = wk.wantHeading = slots[s].face; wk.until = rng(2, 10); wk.lookNext = rng(3, 9); wk.gestNext = rng(2, 8);
+      wk.x = slots[s].x; wk.z = slots[s].z; wk.heading = wk.wantHeading = slots[s].face; wk.until = rng(1, 5); wk.lookNext = rng(3, 9); wk.gestNext = rng(2, 8);
       wk.w.root.position.set(wk.x, 0, wk.z); sc.add(wk.w.root); crowd.push(wk);
       const sh = new THREE.Mesh(new THREE.CircleGeometry(1.9, 20), new THREE.MeshBasicMaterial({ color: "#3a4666", transparent: true, opacity: 0.3 })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.12; wk.w.root.add(sh);
       disposables.push(sh.geometry, sh.material as THREE.Material);
@@ -423,9 +441,9 @@ export function startStreet(mount: HTMLElement): () => void {
     }
     const baseBodyY = crowd[0].w.body.position.y;
     const moving = () => crowd.filter((k) => k.mode !== "idle").length;
-    const MAX_MOVING = 2;
+    const MAX_MOVING = 5;
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-    const WALK = 3.4 * CALM;   // world units per second — a slow stroll
+    const WALK = 5.6 * CALM;   // world units per second — a slow stroll
 
     const tickWalker = (k: Walker, dt: number, t: number) => {
       k.clock += dt;
@@ -436,7 +454,7 @@ export function startStreet(mount: HTMLElement): () => void {
         const here = slots[k.slot].group, g = Math.max(0, Math.min(GROUPS.length - 1, here + (Math.random() < 0.5 ? -1 : 1)));
         const s = freeSlot(g) >= 0 ? freeSlot(g) : freeSlot();
         if (s >= 0) { takenSlot.delete(k.slot); takenSlot.add(s); k.target = s; k.mode = "turn"; k.clock = 0; }
-        else k.until = k.clock + rng(4, 9);
+        else k.until = k.clock + rng(2, 5);
       }
       if (k.mode === "turn") {
         const tg = slots[k.target]; k.wantHeading = Math.atan2(tg.x - k.x, tg.z - k.z);
@@ -444,7 +462,7 @@ export function startStreet(mount: HTMLElement): () => void {
       } else if (k.mode === "walk") {
         const tg = slots[k.target], dx = tg.x - k.x, dz = tg.z - k.z, d = Math.hypot(dx, dz);
         k.wantHeading = Math.atan2(dx, dz);
-        if (d < 0.25) { k.mode = "idle"; k.slot = k.target; k.clock = 0; k.until = rng(14, 34) / CALM; k.wantHeading = tg.face; k.wave = 1; }
+        if (d < 0.25) { k.mode = "idle"; k.slot = k.target; k.clock = 0; k.until = rng(5, 13) / CALM; k.wantHeading = tg.face; k.wave = 1; }
         else {
           const sp = Math.min(WALK, d * 1.4 + 0.5);
           k.speed += (sp - k.speed) * Math.min(1, dt * 2.2);
@@ -460,18 +478,18 @@ export function startStreet(mount: HTMLElement): () => void {
       if (k.mode === "idle") {
         const sl = slots[k.slot]; k.wantHeading = sl.face;
         const mates = crowd.filter((o) => o !== k && o.mode === "idle" && slots[o.slot].group === sl.group).length;
-        if (k.clock > k.lookNext) { k.lookT = rng(2.5, 4.5); k.lookNext = k.clock + k.lookT + rng(8, 18) / CALM; k.look = Math.random() < 0.5 ? -1 : 1; k.look *= Math.random() < 0.25 ? 0 : 1; }
-        if (mates > 0 && k.clock > k.gestNext) { k.gest = 1.8; k.gestNext = k.clock + rng(6, 16) / CALM; }
+        if (k.clock > k.lookNext) { k.lookT = rng(2.5, 4.5); k.lookNext = k.clock + k.lookT + rng(3, 8) / CALM; k.look = Math.random() < 0.5 ? -1 : 1; k.look *= Math.random() < 0.25 ? 0 : 1; }
+        if (mates > 0 && k.clock > k.gestNext) { k.gest = 1.8; k.gestNext = k.clock + rng(2.5, 7) / CALM; }
         k.mates = mates;
       }
       // ---- pose
       const walkAmt = Math.min(1, k.speed / WALK), breath = Math.sin(t * 1.6 + k.seed) * 0.5 + 0.5;
       const sw = Math.sin(k.phase), swl = -sw, armBase = 0.1;
-      let hy = 0, hx = 0, a0x = swl * 0.45 * walkAmt, a0z = armBase, a1x = sw * 0.45 * walkAmt, a1z = -armBase;
+      let hy = 0, hx = 0, a0x = swl * 0.75 * walkAmt, a0z = armBase, a1x = sw * 0.75 * walkAmt, a1z = -armBase;
       if (k.mode === "idle") {
-        if (k.mates > 0) { hx = Math.sin(t * 2.1 + k.seed) * 0.05 + Math.max(0, Math.sin(t * 0.9 + k.seed * 3)) * 0.05; hy = Math.sin(t * 0.7 + k.seed * 2) * 0.12; }
+        if (k.mates > 0) { hx = Math.sin(t * 3.2 + k.seed) * 0.1 + Math.max(0, Math.sin(t * 1.4 + k.seed * 3)) * 0.1; hy = Math.sin(t * 1.1 + k.seed * 2) * 0.22; }
         if (k.lookT > 0) { k.lookT -= dt; const e = Math.sin(Math.min(1, Math.max(0, k.lookT / 3.2)) * Math.PI); hy += k.look * 0.7 * e; hx -= (k.look === 0 ? 0.4 : 0.12) * e; }
-        if (k.gest > 0) { k.gest -= dt; const e = Math.sin(Math.min(1, k.gest / 1.8) * Math.PI); a0x = -0.9 * e; a0z = armBase - 0.15 * e + Math.sin(t * 6) * 0.06 * e; }
+        if (k.gest > 0) { k.gest -= dt; const e = Math.sin(Math.min(1, k.gest / 1.8) * Math.PI); a0x = -1.2 * e; a0z = armBase - 0.15 * e + Math.sin(t * 8) * 0.14 * e; }
       }
       if (k.wave > 0) {   // a friendly wave for a moment after arriving
         k.wave = Math.max(0, k.wave - dt / 2.6);
@@ -479,23 +497,23 @@ export function startStreet(mount: HTMLElement): () => void {
         a1x = 0; a1z = -armBase + (2.7 + Math.sin(t * 7) * 0.25) * up + armBase * up;
       }
       w.stand(t + k.seed, armBase);                       // scarf sway; limbs set just below
-      w.legs[0].rotation.x = sw * 0.5 * walkAmt; w.legs[1].rotation.x = swl * 0.5 * walkAmt;
+      w.legs[0].rotation.x = sw * 0.7 * walkAmt; w.legs[1].rotation.x = swl * 0.7 * walkAmt;
       w.arms[0].rotation.x = a0x; w.arms[0].rotation.z = a0z; w.arms[1].rotation.x = a1x; w.arms[1].rotation.z = a1z;
       w.head.rotation.y = hy; w.head.rotation.x = hx;
-      w.body.position.y = baseBodyY + Math.abs(sw) * 0.22 * walkAmt + breath * 0.06 * (1 - walkAmt);
+      w.body.position.y = baseBodyY + Math.abs(sw) * 0.36 * walkAmt + breath * 0.1 * (1 - walkAmt);
       w.body.rotation.z = sw * 0.05 * walkAmt; w.body.rotation.x = 0.04 * walkAmt;
       w.root.position.set(k.x, 0, k.z); w.root.rotation.y = k.heading;
     };
 
     // ---------------- camera
     const camera = new THREE.PerspectiveCamera(58, 1, 1, 9000);
-    const rig = { off: 92, fov: 58, y: 27, lt: 150, ly: 12, lo: 20, sway: reduce ? 0 : 1 };
+    const rig = { off: 62, fov: 58, y: 21, lt: 150, ly: 12, lo: 20, sway: reduce ? 0 : 1 };
     const sway = { px: 0, py: 0, tx: 0, ty: 0 };
     const resize = () => {
       const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight;
       renderer.setSize(w, h, false); camera.aspect = w / h;
       const a = camera.aspect, k = THREE.MathUtils.clamp((1.3 - a) / 0.8, 0, 1);    // 0 = wide screen, 1 = tall phone
-      const L = THREE.MathUtils.lerp; rig.fov = L(58, 66, k); rig.off = L(92, 56, k); rig.y = L(27, 19, k); rig.lt = L(150, 70, k); rig.ly = L(12, 9, k); rig.lo = L(20, 26, k); rig.sway = reduce ? 0 : THREE.MathUtils.lerp(1, 0.4, k);
+      const L = THREE.MathUtils.lerp; rig.fov = L(58, 66, k); rig.off = L(62, 40, k); rig.y = L(21, 15, k); rig.lt = L(150, 70, k); rig.ly = L(12, 9, k); rig.lo = L(20, 26, k); rig.sway = reduce ? 0 : THREE.MathUtils.lerp(1, 0.4, k);
       camera.fov = rig.fov; camera.updateProjectionMatrix();
     };
     resize();
@@ -506,7 +524,7 @@ export function startStreet(mount: HTMLElement): () => void {
     }
     const place = (t: number) => {
       const s = 1 - Math.exp(-0.06 * 60 * 0.016); sway.px += (sway.tx - sway.px) * s; sway.py += (sway.ty - sway.py) * s;
-      const p = at(-8 + (Math.sin(t * 0.08) * 3 + sway.px * 5) * rig.sway, rig.off);
+      const p = at(-2 + (Math.sin(t * 0.08) * 3 + sway.px * 5) * rig.sway, rig.off);
       camera.position.set(p.x, rig.y + (Math.sin(t * 0.06) * 0.5 - sway.py * 1.2) * rig.sway, p.z);
       const lk = at(rig.lt, rig.lo); camera.lookAt(lk.x, rig.ly, lk.z); camera.updateMatrixWorld();
     };
