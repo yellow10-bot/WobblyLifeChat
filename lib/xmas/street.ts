@@ -731,7 +731,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const spotTaken = new Set<number>();
     const pickSpot = (avoid = -1) => { const c = shopSpots.map((_, i) => i).filter((i) => !spotTaken.has(i) && i !== avoid); return c.length ? c[Math.floor(Math.random() * c.length)] : -1; };
     const P2 = (v: THREE.Vector3, extra: Partial<RP> = {}): RP => ({ x: v.x, z: v.z, ...extra });
-    const WP = { out0: at(CT - 1.7, 28.7), out1: at(CT - 1.7, 47.9), back0: at(CT + 1.7, 48.6), back1: at(CT + 1.7, 28.7) };
+    const WP = { out0: at(CT - 1.7, SW1 - 3.2), out1: at(CT - 1.7, RW0 + 1.6), back0: at(CT + 1.7, RW0 + 2.4), back1: at(CT + 1.7, SW1 - 2.8) };   // waiting spots are well back from the kerb
     const toSpot = (i: number, dur: number): RP[] => { const sp = shopSpots[i]; spotTaken.add(i); return [...(sp.via ? [P2(sp.via)] : []), { x: sp.x, z: sp.z, browse: dur, face: sp.face, spot: i }]; };
     const fromSpot = (i: number): RP[] => { const sp = shopSpots[i]; return sp.via ? [P2(sp.via)] : []; };
     const startTrip = (k: Walker) => {
@@ -804,6 +804,11 @@ export function startStreet(mount: HTMLElement): () => void {
         const pX = ex - Math.abs(lx), pF = f1 - lz, pB = lz - f0; let nlx = lx, nlz = lz, ax = 0, az = 0;
         if (pX <= pF && pX <= pB) { nlx = Math.sign(lx || 1) * ex; ax = Math.sign(lx || 1); } else if (pF <= pB) { nlz = f1; az = 1; } else { nlz = f0; az = -1; }
         k.x = b.x + nlx * b.c + nlz * b.s; k.z = b.z - nlx * b.s + nlz * b.c; hit = true; nx = ax * b.c + az * b.s; nz = -ax * b.s + az * b.c;
+      }
+      if (!k.cross) {                                                  // nobody strolls along the kerb: ease anyone who drifts near it back onto the sidewalk
+        const off = (k.x - X0) * nrm.x + (k.z - Z0) * nrm.z, lim0 = SW1 - 3.0, lim1 = RW0 + 2.5;
+        const push = off > lim0 && off < SW1 + 3 ? lim0 - off : off > RW0 - 3 && off < lim1 ? lim1 - off : 0;
+        if (push) { const m = Math.sign(push) * Math.min(Math.abs(push), 3 * dt); k.x += nrm.x * m; k.z += nrm.z * m; }
       }
       if (hit && (k.mode === "go" || k.mode === "walk") && k.speed > 0.3) {
         const fx = Math.sin(k.heading), fz = Math.cos(k.heading); let tx = -nz, tz = nx; const dp = tx * fx + tz * fz;
