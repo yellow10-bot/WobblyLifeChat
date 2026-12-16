@@ -257,7 +257,7 @@ export function startStreet(mount: HTMLElement): () => void {
       let n = 0;
       for (let tries = 0; tries < 40000 && n < N; tries++) {
         const t = -60 + rnd() * 900, f = rnd(), off = 95 + f * 405, edge = Math.min(1, f / 0.22);
-        if (t > 95 && t < 240 && off < 165) continue;   // clearing for the market
+        if (t > 60 && t < 265 && off < 175) continue;   // clearing for the market
         const clump = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 0.021 + off * 0.013) * Math.sin(t * 0.009 - off * 0.02));
         if (rnd() > Math.pow(1 - f, 1.6) * 0.5 * clump * edge * edge + 0.006 * edge) continue;
         const k = 0.8 + rnd() * 0.8, p = at(t, off + (rnd() - 0.5) * 14), i = n++;
@@ -459,37 +459,63 @@ export function startStreet(mount: HTMLElement): () => void {
           return [V3(-5.5, 7.4, 3.7), V3(5.5, 7.4, 3.7), V3(-5.5, 7.4, -3.7), V3(5.5, 7.4, -3.7)];
         },
       ];
-      // a real arc: the far side of a circle whose middle is out in the field ahead of you; every booth faces that middle
-      const spots: [number, number, number, number][] = [];
+      // layout drawn by the user (street coordinates t along the road, off across it): one perfect arc round the camera
+      // and eight parallel rows running out from the road. Booths in the arc face its middle; booths in the rows face the camera.
+      const MT = 150, MO = 78;   // market group origin
+      const spots: [number, number, number, number, number][] = [];   // local x, local z, turn, booth kind, scale
       {
-        const order = [0, 5, 2, 7, 4, 1, 6], cx = -75, cz = 19, R = 52;
-        for (let i = 0; i < 7; i++) {
-          const th = (-58 + (116 * i) / 6) * (Math.PI / 180), sx = cx + R * Math.cos(th), sz = cz + R * Math.sin(th);
-          spots.push([sx, sz, Math.atan2(cx - sx, cz - sz), order[i]]);
+        const ACX = 12.9, ACO = 47.8, AR = 56.9, rows: [number, number, number][] = [[82, 58.5, 105.4], [99.4, 58.2, 107.2], [121, 63, 151.3], [141.7, 62.4, 140], [165, 66, 154.6], [184.4, 65.1, 163], [214, 65.1, 141.5], [240.2, 59.4, 134.7]];
+        const KIND = [0, 5, 2, 7, 4, 1, 6, 3]; let n = 0; const sc2 = (k: number) => 0.92 + ((k * 37) % 7) * 0.03;
+        const nArc = 5;
+        for (let i = 0; i < nArc; i++) {
+          const th = (6 + (70 * i) / (nArc - 1)) * (Math.PI / 180), t = ACX + AR * Math.cos(th), o = ACO + AR * Math.sin(th), lx = t - MT, lz = o - MO;
+          spots.push([lx, lz, Math.atan2(ACX - MT - lx, ACO - MO - lz), KIND[(n + Math.floor(n / 8) * 3) % 8], sc2(n)]); n++;
         }
+        rows.forEach(([t, o0, o1], r) => {
+          const cnt = Math.max(3, Math.round((o1 - o0) / 15) + 1);
+          for (let i = 0; i < cnt; i++) {
+            if (low && (i + r) % 2) continue;
+            const o = o0 + ((o1 - o0) * i) / (cnt - 1);
+            spots.push([t - MT, o - MO, -Math.PI / 2 + (((n * 13) % 5) - 2) * 0.05, KIND[(n + Math.floor(n / 8) * 3) % 8], sc2(n)]); n++;
+          }
+        });
       }
-      const xfs: THREE.Matrix4[] = [], anch: V[][] = [], xf = new THREE.Matrix4();
-      spots.forEach(([sx, sz, rot, kind], si) => {
+      const xfs: THREE.Matrix4[] = [], anch: V[][] = [], xf = new THREE.Matrix4(), qq = new THREE.Quaternion(), upY = V3(0, 1, 0);
+      spots.forEach(([sx, sz, rot, kind, sk], si) => {
         const P: THREE.BufferGeometry[] = [], L: THREE.BufferGeometry[] = [], G: { p: V; c: string; k: number }[] = [];
         const an = builders[kind](P, L, G, si);
-        xf.makeRotationY(rot).setPosition(sx, 0, sz); xfs.push(xf.clone());
+        xf.compose(V3(sx, 0, sz), qq.setFromAxisAngle(upY, rot), V3(sk, sk, sk)); xfs.push(xf.clone());
         P.forEach((g) => { g.applyMatrix4(xf); solid.push(g); }); L.forEach((g) => { g.applyMatrix4(xf); lit.push(g); });
         G.forEach((g) => { g.p.applyMatrix4(xf); gems.push(g); }); anch.push(an.map((v) => v.clone().applyMatrix4(xf)));
       });
       let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
-      // thin, tangled string lights between booths and up to the tree
+      // thin string lights between neighbouring booths
       {
-        const tmpV = V3(0, 0, 0);
+        const tmpV = V3(0, 0, 0), done = new Set<string>();
         const strands: [V, V, number][] = [], rp = (arr: V[]) => arr[Math.floor(rr() * arr.length)];
         for (let i = 0; i < anch.length; i++) {
-          const order = anch.map((_, j) => j).filter((j) => j !== i).sort((p, q) => spots[i][0] * 0 + Math.hypot(spots[p][0] - spots[i][0], spots[p][1] - spots[i][1]) - Math.hypot(spots[q][0] - spots[i][0], spots[q][1] - spots[i][1]));
-          for (let n = 0; n < 2; n++) if (order[n] !== undefined) strands.push([rp(anch[i]), rp(anch[order[n]]), 2 + rr() * 4]);
-          if (rr() < 0.5 && order[2] !== undefined) strands.push([rp(anch[i]), rp(anch[order[2]]), 3 + rr() * 5]);
+          const order = anch.map((_, j) => j).filter((j) => j !== i).sort((p, q) => Math.hypot(spots[p][0] - spots[i][0], spots[p][1] - spots[i][1]) - Math.hypot(spots[q][0] - spots[i][0], spots[q][1] - spots[i][1]));
+          for (let n = 0; n < 2; n++) { const j = order[n]; if (j === undefined) continue; const key = Math.min(i, j) + "-" + Math.max(i, j); if (done.has(key)) continue; done.add(key); if (Math.hypot(spots[j][0] - spots[i][0], spots[j][1] - spots[i][1]) < 26) strands.push([rp(anch[i]), rp(anch[j]), 2 + rr() * 3]); }
         }
         let nb2 = 0;
         strands.forEach(([p0, p1, sag]) => { const L2 = p0.distanceTo(p1), n = Math.max(3, Math.floor(L2 / 1.7)); for (let q = 1; q < n; q++) { const u = q / n; tmpV.lerpVectors(p0, p1, u); tmpV.y -= Math.sin(u * Math.PI) * sag; gems.push({ p: tmpV.clone(), c: BULB_COLS[(nb2++ + Math.floor(rr() * 3)) % BULB_COLS.length], k: 0.55 }); } });
       }
-      const mg = new THREE.Group(); mg.position.copy(at(150, 78)); mg.rotation.y = yaw; sc.add(mg);
+      // dirt ground under the whole market: soft-edged brown patches along every row and the arc
+      {
+        const U = 4, T0 = 15, O0 = 40, TW = 255 - T0, OW = 175 - O0, cvs = document.createElement("canvas"); cvs.width = TW * U; cvs.height = OW * U;
+        const g = cvs.getContext("2d")!; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = "#86613f"; g.filter = "blur(10px)";
+        const px = (t: number) => (t - T0) * U, py = (o: number) => (o - O0) * U;
+        g.lineWidth = 30 * U;
+        for (const [t, o0, o1] of [[82, 58.5, 105.4], [99.4, 58.2, 107.2], [121, 63, 151.3], [141.7, 62.4, 140], [165, 66, 154.6], [184.4, 65.1, 163], [214, 65.1, 141.5], [240.2, 59.4, 134.7]]) { g.beginPath(); g.moveTo(px(t), py(o0)); g.lineTo(px(t), py(o1)); g.stroke(); }
+        g.beginPath(); for (let a2 = 6; a2 <= 76; a2 += 5) { const aa = (a2 * Math.PI) / 180, t = 12.9 + 56.9 * Math.cos(aa), o = 47.8 + 56.9 * Math.sin(aa); a2 === 6 ? g.moveTo(px(t), py(o)) : g.lineTo(px(t), py(o)); } g.stroke();
+        g.filter = "none"; g.globalCompositeOperation = "source-atop";
+        for (let i = 0; i < 9000; i++) { const x = rr() * cvs.width, y = rr() * cvs.height, v = rr(); g.fillStyle = v < 0.45 ? "rgba(70,46,28,0.35)" : v < 0.8 ? "rgba(150,112,76,0.35)" : "rgba(235,240,250,0.22)"; g.fillRect(x, y, 2 + rr() * 5, 2 + rr() * 4); }
+        const tex = new THREE.CanvasTexture(cvs); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+        const dm = new THREE.Mesh(new THREE.PlaneGeometry(TW, OW).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        const dg = new THREE.Group(); dg.userData.market = true; dg.position.copy(at(T0 + TW / 2, O0 + OW / 2)); dg.position.y = 0.06; dg.rotation.y = yaw; dg.add(dm); sc.add(dg);
+        disposables.push(dm.geometry, dm.material as THREE.Material, tex);
+      }
+      const mg = new THREE.Group(); mg.userData.market = true; mg.position.copy(at(150, 78)); mg.rotation.y = yaw; sc.add(mg);
       const sm = new THREE.Mesh(mergeGeometries(solid)!, lam), lm = new THREE.Mesh(mergeGeometries(lit)!, bas);
       sm.frustumCulled = lm.frustumCulled = false; mg.add(sm, lm); disposables.push(sm.geometry, lm.geometry);
       const gm = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), gems.length), gmM = new THREE.Matrix4();
