@@ -366,8 +366,8 @@ export function startStreet(mount: HTMLElement): () => void {
       const goods = ["#d9534f", "#f2c14e", "#4f9d69", "#8b5a3c", "#e9eef7", "#c9732f"];
       // [x along the road, z across it, turn, canopy colour] in market space; stalls face roughly toward the road (turn ~ PI)
       const stalls: [number, number, number, string][] = [
-        [-62, -10, Math.PI + 0.25, "#c23b3b"], [-36, 9, Math.PI - 0.5, "#2f7d4f"], [-12, -14, Math.PI + 0.1, "#2f7d4f"], [10, 6, Math.PI + 0.6, "#c23b3b"],
-        [34, -9, Math.PI - 0.3, "#c23b3b"], [58, 10, Math.PI + 0.4, "#2f7d4f"], [80, -13, Math.PI, "#2f7d4f"], [104, 4, Math.PI - 0.4, "#c23b3b"],
+        [-84, -6, Math.PI + 0.25, "#c23b3b"], [-60, 6, Math.PI - 0.5, "#2f7d4f"], [-36, -7, Math.PI + 0.1, "#2f7d4f"], [-10, 5, Math.PI + 0.6, "#c23b3b"],
+        [18, -6, Math.PI - 0.3, "#c23b3b"], [44, 6, Math.PI + 0.4, "#2f7d4f"], [70, -5, Math.PI, "#2f7d4f"], [94, 5, Math.PI - 0.4, "#c23b3b"],
       ];
       const xf = new THREE.Matrix4();
       stalls.forEach(([sx, sz, rot, cc], si) => {
@@ -383,13 +383,13 @@ export function startStreet(mount: HTMLElement): () => void {
         for (let b2 = 0; b2 < 9; b2++) gems.push({ p: new THREE.Vector3(-5 + b2 * 1.25, 6.55, 3.85).applyMatrix4(xf), c: BULB_COLS[(b2 + si) % BULB_COLS.length], k: 1 });
       });
       // one decorated tree standing apart from the stalls
-      const tx = 22, tz = -1;
+      const tx = 4, tz = -3;
       solid.push(box(1.8, 3.4, 1.8, tx, 1.7, tz, "#5a4030"));
       for (let j = 0; j < 4; j++) solid.push(cone(6.4 - j * 1.45, 8.2, tx, 4.6 + j * 5.0, tz, j % 2 ? "#2f7a4f" : "#276944"));
       lit.push(box(2.4, 2.4, 0.7, tx, 25.6, tz, "#ffd24a"), box(2.4, 2.4, 0.7, tx, 25.6, tz, "#ffd24a", Math.PI / 4));
       let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
       for (let o = 0; o < 34; o++) { const j = Math.floor(rr() * 4), u = 0.15 + rr() * 0.6, rad = (6.4 - j * 1.45) * (1 - u) + 0.3, a2 = rr() * 6.283; gems.push({ p: new THREE.Vector3(tx + Math.cos(a2) * rad, 0.5 + j * 5.0 + u * 8.2 + 0.5, tz + Math.sin(a2) * rad), c: BULB_COLS[o % BULB_COLS.length], k: 1.5 }); }
-      const mg = new THREE.Group(); mg.position.copy(at(100, 66)); mg.rotation.y = yaw; sc.add(mg);
+      const mg = new THREE.Group(); mg.position.copy(at(270, 80)); mg.rotation.y = yaw; sc.add(mg);
       const sm = new THREE.Mesh(mergeGeometries(solid)!, lam), lm = new THREE.Mesh(mergeGeometries(lit)!, bas);
       sm.frustumCulled = lm.frustumCulled = false; mg.add(sm, lm); disposables.push(sm.geometry, lm.geometry);
       const gm = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), gems.length), gmM = new THREE.Matrix4();
