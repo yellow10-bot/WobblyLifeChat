@@ -500,19 +500,15 @@ export function startStreet(mount: HTMLElement): () => void {
         let nb2 = 0;
         strands.forEach(([p0, p1, sag]) => { const L2 = p0.distanceTo(p1), n = Math.max(3, Math.floor(L2 / 1.7)); for (let q = 1; q < n; q++) { const u = q / n; tmpV.lerpVectors(p0, p1, u); tmpV.y -= Math.sin(u * Math.PI) * sag; gems.push({ p: tmpV.clone(), c: BULB_COLS[(nb2++ + Math.floor(rr() * 3)) % BULB_COLS.length], k: 0.55 }); } });
       }
-      // dirt ground under the whole market: soft-edged brown patches along every row and the arc
+      // dirt: the whole right-hand side of the road, from the road edge outward under the market and the forest
       {
-        const U = 4, T0 = 15, O0 = 40, TW = 255 - T0, OW = 175 - O0, cvs = document.createElement("canvas"); cvs.width = TW * U; cvs.height = OW * U;
-        const g = cvs.getContext("2d")!; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = "#86613f"; g.filter = "blur(10px)";
-        const px = (t: number) => (t - T0) * U, py = (o: number) => (o - O0) * U;
-        g.lineWidth = 30 * U;
-        for (const [t, o0, o1] of [[82, 58.5, 105.4], [99.4, 58.2, 107.2], [121, 63, 151.3], [141.7, 62.4, 140], [165, 66, 154.6], [184.4, 65.1, 163], [214, 65.1, 141.5], [240.2, 59.4, 134.7]]) { g.beginPath(); g.moveTo(px(t), py(o0)); g.lineTo(px(t), py(o1)); g.stroke(); }
-        g.beginPath(); for (let a2 = 6; a2 <= 76; a2 += 5) { const aa = (a2 * Math.PI) / 180, t = 12.9 + 56.9 * Math.cos(aa), o = 47.8 + 56.9 * Math.sin(aa); a2 === 6 ? g.moveTo(px(t), py(o)) : g.lineTo(px(t), py(o)); } g.stroke();
-        g.filter = "none"; g.globalCompositeOperation = "source-atop";
-        for (let i = 0; i < 9000; i++) { const x = rr() * cvs.width, y = rr() * cvs.height, v = rr(); g.fillStyle = v < 0.45 ? "rgba(70,46,28,0.35)" : v < 0.8 ? "rgba(150,112,76,0.35)" : "rgba(235,240,250,0.22)"; g.fillRect(x, y, 2 + rr() * 5, 2 + rr() * 4); }
-        const tex = new THREE.CanvasTexture(cvs); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-        const dm = new THREE.Mesh(new THREE.PlaneGeometry(TW, OW).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-        const dg = new THREE.Group(); dg.userData.market = true; dg.position.copy(at(T0 + TW / 2, O0 + OW / 2)); dg.position.y = 0.06; dg.rotation.y = yaw; dg.add(dm); sc.add(dg);
+        const cvs = document.createElement("canvas"); cvs.width = cvs.height = 256; const g = cvs.getContext("2d")!;
+        g.fillStyle = "#86613f"; g.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 2600; i++) { const x = rr() * 256, y = rr() * 256, v = rr(); g.fillStyle = v < 0.4 ? "rgba(66,44,27,0.38)" : v < 0.85 ? "rgba(160,121,82,0.38)" : "rgba(235,240,250,0.2)"; g.fillRect(x, y, 2 + rr() * 6, 2 + rr() * 4); }
+        const tex = new THREE.CanvasTexture(cvs); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4;
+        const DW = 2600, DO = 900, T0 = -700, O0 = 47; tex.repeat.set(DW / 36, DO / 36);
+        const dm = new THREE.Mesh(new THREE.PlaneGeometry(DW, DO).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        const dg = new THREE.Group(); dg.position.copy(at(T0 + DW / 2, O0 + DO / 2)); dg.position.y = 0.025; dg.rotation.y = yaw; dg.add(dm); sc.add(dg);
         disposables.push(dm.geometry, dm.material as THREE.Material, tex);
       }
       const mg = new THREE.Group(); mg.userData.market = true; mg.position.copy(at(150, 78)); mg.rotation.y = yaw; sc.add(mg);
