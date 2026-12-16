@@ -296,9 +296,9 @@ export function startStreet(mount: HTMLElement): () => void {
       const REGIONS: number[][] = [[316, 406, -92, -26, 80], [445, 492, -214, -130, 110], [534, 677, -224, -126, 150], [710, 816, -198, -123, 170], [856, 985, -241, -112, 210], [445, 992, -98, 22, 230], [455, 992, 55, 92, 120]];
       for (const [t0, t1, o0, o1, hmax] of REGIONS) {
         const big = t1 - t0 > 150, mid = Math.exp(-Math.pow(((t0 + t1) / 2 - 820) / 260, 2));
-        const lf = low ? 1.35 : 1, nx = Math.max(1, Math.round((t1 - t0) / ((big ? 62 : 48) * lf))), ny = Math.max(1, Math.round((o1 - o0) / ((big ? 46 : 40) * lf)));
+        const lf = low ? 1.1 : 1, nx = Math.max(1, Math.round((t1 - t0) / ((big ? 40 : 32) * lf))), ny = Math.max(1, Math.round((o1 - o0) / ((big ? 34 : 30) * lf)));
         for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
-          const cw = (t1 - t0) / nx, ch = (o1 - o0) / ny, w = cw * (0.62 + rnd() * 0.22), d = ch * (0.62 + rnd() * 0.22);
+          const cw = (t1 - t0) / nx, ch = (o1 - o0) / ny, w = cw * (0.8 + rnd() * 0.15), d = ch * (0.8 + rnd() * 0.15);
           const h = Math.min(hmax, 40 + rnd() * 60 + mid * rnd() * (hmax - 80) + (rnd() < 0.12 ? 45 : 0));
           const tc = t0 + (a + 0.5) * cw, oc = o0 + (b + 0.5) * ch;
           // keep the streets clear
