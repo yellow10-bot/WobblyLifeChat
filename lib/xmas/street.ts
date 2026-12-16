@@ -257,6 +257,7 @@ export function startStreet(mount: HTMLElement): () => void {
       let n = 0;
       for (let tries = 0; tries < 40000 && n < N; tries++) {
         const t = -60 + rnd() * 900, f = rnd(), off = 95 + f * 405, edge = Math.min(1, f / 0.22);
+        if (t > 95 && t < 215 && off < 150) continue;   // clearing for the market
         const clump = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 0.021 + off * 0.013) * Math.sin(t * 0.009 - off * 0.02));
         if (rnd() > Math.pow(1 - f, 1.6) * 0.5 * clump * edge * edge + 0.006 * edge) continue;
         const k = 0.8 + rnd() * 0.8, p = at(t, off + (rnd() - 0.5) * 14), i = n++;
@@ -458,14 +459,13 @@ export function startStreet(mount: HTMLElement): () => void {
           return [V3(-5.5, 7.4, 3.7), V3(5.5, 7.4, 3.7), V3(-5.5, 7.4, -3.7), V3(5.5, 7.4, -3.7)];
         },
       ];
-      // a part circle that curves around the viewer: spread out along the arc, each booth turned toward the middle and the camera
+      // a part circle centred on the camera: every booth faces the middle of the circle, which is where you are standing
       const spots: [number, number, number, number][] = [];
       {
-        const order = [0, 5, 2, 7, 4, 1, 6, 3], cx = 0, cz = -110, R = 110, camX = -202, camZ = -18, wrapA = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
-        for (let i = 0; i < 8; i++) {
-          const al = (-40 + (80 * i) / 7) * (Math.PI / 180), sx = cx + R * Math.sin(al), sz = cz + R * Math.cos(al);
-          const ac = Math.atan2(cx - sx, cz - sz), acam = Math.atan2(camX - sx, camZ - sz);
-          spots.push([sx, sz, ac + 0.5 * wrapA(acam - ac) + (i % 2 ? 0.12 : -0.12), order[i]]);
+        const order = [0, 5, 2, 7, 4, 1, 6], camX = -202, camZ = -18, R = 170;
+        for (let i = 0; i < 7; i++) {
+          const ph = (-2 + (28 * i) / 6) * (Math.PI / 180), sx = camX + R * Math.cos(ph), sz = camZ + R * Math.sin(ph);
+          spots.push([sx, sz, Math.atan2(camX - sx, camZ - sz), order[i]]);
         }
       }
       const xfs: THREE.Matrix4[] = [], anch: V[][] = [], xf = new THREE.Matrix4();

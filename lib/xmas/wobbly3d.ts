@@ -109,6 +109,7 @@ export class Wobbly3D {
       const A = pcs(); add(A, new THREE.CapsuleGeometry(0.72, 3.06, 6, 14).translate(0, -1.55, 0), sk);
       const puff = k === "puffer" || k === "parka";
       add(A, surf(-2.7, 0.75, [[-2.7, puff ? 0.86 : 0.8], [-2.0, puff ? 1.0 : 0.88], [0.75, puff ? 0.98 : 0.9]], 1, puff ? (y) => 0.12 * Math.pow(Math.abs(Math.sin((Math.PI * (y + 2.7)) / 0.9)), 0.6) : undefined), c);
+      add(A, ell(puff ? 1.0 : 0.92, 0.85, puff ? 1.0 : 0.92, 0, 0.0, 0), c);   // shoulder cap so no skin shows at the top of the sleeve
       add(A, X(new THREE.TorusGeometry(1, 0.17, 8, 24).rotateX(Math.PI / 2), 0, -2.65, 0, 0.9, 1, 0.9), k === "knit" ? c : "#2a2e38");
       add(A, X(new THREE.TorusGeometry(1, 0.2, 8, 24).rotateX(Math.PI / 2), 0, -2.95, 0, 0.88, 1, 0.88), shade(o.mittens, 0.8)); add(A, ell(0.95, 1.05, 0.9, 0, -3.4, 0), o.mittens); add(A, ell(0.34, 0.5, 0.34, -s * 0.78, -3.05, 0.3), o.mittens);
       g.add(mesh(A)); this.body.add(g); this.arms.push(g);
