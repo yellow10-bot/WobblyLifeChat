@@ -731,6 +731,10 @@ export function startStreet(mount: HTMLElement): () => void {
     const sA = at(430, 340), sB = at(30, -230), pathP = new THREE.Vector3(), pathQ = new THREE.Vector3();
     const pathAt = (u: number, out: THREE.Vector3) => { out.lerpVectors(sA, sB, u); out.y = 82 + 20 * (1 - u) + Math.sin(u * 14) * 4; out.x += Math.sin(u * 9) * 14; out.z += Math.cos(u * 9) * 8; return out; };
     const santaOk = () => { if (window.__xmasSantaTest) return true; const d = new Date(), y = d.getFullYear(); return [y - 1, y, y + 1].every((yr) => Math.abs((d.getTime() - new Date(yr, 11, 25).getTime()) / 864e5) > 10); };
+    const SANTA_MAX = 5;
+    const santaSeason = () => { const d = new Date(), y = d.getFullYear(); return String(Math.abs(d.getTime() - new Date(y, 11, 25).getTime()) <= Math.abs(d.getTime() - new Date(y + 1, 11, 25).getTime()) && Math.abs(d.getTime() - new Date(y, 11, 25).getTime()) <= Math.abs(d.getTime() - new Date(y - 1, 11, 25).getTime()) ? y : (d.getMonth() < 6 ? y - 1 : y + 1)); };
+    const santaSeen = () => { if (window.__xmasSantaTest) return 0; try { const o = JSON.parse(localStorage.getItem("wlc-santa-v1") || "{}"); return o.season === santaSeason() ? Number(o.n) || 0 : 0; } catch { return 0; } };
+    const santaCount = () => { if (window.__xmasSantaTest) return; try { localStorage.setItem("wlc-santa-v1", JSON.stringify({ season: santaSeason(), n: santaSeen() + 1 })); } catch { /* ignore */ } };
     const SLEIGH_PERIOD = 300, SLEIGH_OFFSET = 40, SLEIGH_DUR = 24; let sleighCycle = -2, sleighOn = false;
     const tickSleigh = (t: number, u: number) => {
       pathAt(u, pathP); pathAt(Math.min(1, u + 0.01), pathQ); const vx = pathQ.x - pathP.x, vz = pathQ.z - pathP.z, vy = pathQ.y - pathP.y;
@@ -752,7 +756,7 @@ export function startStreet(mount: HTMLElement): () => void {
       flakes.visible = fo > 0.01; flakeMat.opacity = fo * 0.85;
       if (flakes.visible) { for (let i = 0; i < FLAKES; i++) { const y = ((fy[i] - t * 4.5 + 2000) % 55); fpos[i * 3] = fx[i] + Math.sin(t * 0.8 + fph[i]) * 1.6; fpos[i * 3 + 1] = y; fpos[i * 3 + 2] = fz[i] + Math.cos(t * 0.6 + fph[i]) * 1.2; } flakeGeo.attributes.position.needsUpdate = true; }
       const cyc = t < SLEIGH_OFFSET ? -1 : Math.floor((t - SLEIGH_OFFSET) / SLEIGH_PERIOD);
-      if (cyc !== sleighCycle) { sleighCycle = cyc; sleighOn = cyc >= 0 && santaOk() && curEnv.night > 0.7; }
+      if (cyc !== sleighCycle) { sleighCycle = cyc; sleighOn = cyc >= 0 && santaOk() && curEnv.night > 0.7 && santaSeen() < SANTA_MAX; if (sleighOn) santaCount(); }
       const m = t - SLEIGH_OFFSET - cyc * SLEIGH_PERIOD, sU = sleighOn && cyc >= 0 && m < SLEIGH_DUR ? m / SLEIGH_DUR : -1;
       sleigh.visible = sU >= 0;
       if (sU >= 0) tickSleigh(t, sU); else trail.forEach((sp) => (sp.visible = false));
