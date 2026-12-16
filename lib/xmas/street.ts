@@ -359,7 +359,7 @@ export function startStreet(mount: HTMLElement): () => void {
       lamps.forEach((l, i) => { m4.compose(new THREE.Vector3(l.x, 0, l.z), q4, new THREE.Vector3(0.9, 0.9, 0.9)); lampsA.setMatrixAt(i, m4); lampsB.setMatrixAt(i, m4); });
       lampsA.count = lampsB.count = lamps.length; lampsA.frustumCulled = lampsB.frustumCulled = false; sc.add(lampsA, lampsB); disposables.push(lampsA, lampsB);
     }
-    // christmas market: a loose cluster of different booths around a big tree, no paved floor
+    // christmas market: booths spread along a part circle that curves around the camera, no tree, no paved floor
     {
       type V = THREE.Vector3;
       const solid: THREE.BufferGeometry[] = [], lit: THREE.BufferGeometry[] = [], gems: { p: V; c: string; k: number }[] = [];
@@ -458,12 +458,16 @@ export function startStreet(mount: HTMLElement): () => void {
           return [V3(-5.5, 7.4, 3.7), V3(5.5, 7.4, 3.7), V3(-5.5, 7.4, -3.7), V3(5.5, 7.4, -3.7)];
         },
       ];
-      // [x along the road, z across it, turn, which booth] — a loose crescent around the tree, opening toward the camera
-      const Q = -Math.PI / 2;
-      const spots: [number, number, number, number][] = [
-        [25, -14, Q - 0.3, 0], [26, -4.5, Q + 0.2, 1], [25, 5, Q - 0.15, 2], [26, 15, Q + 0.35, 3],
-        [8, -17, 0.35, 4], [9, 18, Math.PI - 0.45, 5], [-23, -9, Q - 0.4, 6], [-23, 9, Q + 0.35, 7],
-      ];
+      // a part circle that curves around the viewer: spread out along the arc, each booth turned toward the middle and the camera
+      const spots: [number, number, number, number][] = [];
+      {
+        const order = [0, 5, 2, 7, 4, 1, 6, 3], cx = 0, cz = -110, R = 110, camX = -202, camZ = -18, wrapA = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
+        for (let i = 0; i < 8; i++) {
+          const al = (-40 + (80 * i) / 7) * (Math.PI / 180), sx = cx + R * Math.sin(al), sz = cz + R * Math.cos(al);
+          const ac = Math.atan2(cx - sx, cz - sz), acam = Math.atan2(camX - sx, camZ - sz);
+          spots.push([sx, sz, ac + 0.5 * wrapA(acam - ac) + (i % 2 ? 0.12 : -0.12), order[i]]);
+        }
+      }
       const xfs: THREE.Matrix4[] = [], anch: V[][] = [], xf = new THREE.Matrix4();
       spots.forEach(([sx, sz, rot, kind], si) => {
         const P: THREE.BufferGeometry[] = [], L: THREE.BufferGeometry[] = [], G: { p: V; c: string; k: number }[] = [];
@@ -472,22 +476,15 @@ export function startStreet(mount: HTMLElement): () => void {
         P.forEach((g) => { g.applyMatrix4(xf); solid.push(g); }); L.forEach((g) => { g.applyMatrix4(xf); lit.push(g); });
         G.forEach((g) => { g.p.applyMatrix4(xf); gems.push(g); }); anch.push(an.map((v) => v.clone().applyMatrix4(xf)));
       });
-      // the big tree in the middle
-      const tx = 0, tz = 0;
-      solid.push(box(1.8, 3.4, 1.8, tx, 1.7, tz, "#5a4030"));
-      for (let j = 0; j < 4; j++) solid.push(cone(6.4 - j * 1.45, 8.2, tx, 4.6 + j * 5.0, tz, j % 2 ? "#2f7a4f" : "#276944"));
-      lit.push(box(2.4, 2.4, 0.7, tx, 25.6, tz, "#ffd24a"), box(2.4, 2.4, 0.7, tx, 25.6, tz, "#ffd24a", Math.PI / 4));
       let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
-      for (let o = 0; o < 40; o++) { const j = Math.floor(rr() * 4), u = 0.15 + rr() * 0.6, rad = (6.4 - j * 1.45) * (1 - u) + 0.3, a2 = rr() * 6.283; gems.push({ p: V3(tx + Math.cos(a2) * rad, 0.5 + j * 5.0 + u * 8.2 + 0.5, tz + Math.sin(a2) * rad), c: BULB_COLS[o % BULB_COLS.length], k: 1.5 }); }
       // thin, tangled string lights between booths and up to the tree
       {
-        const treeA = [V3(tx, 24, tz), V3(tx, 17, tz), V3(tx, 11, tz)], tmpV = V3(0, 0, 0);
+        const tmpV = V3(0, 0, 0);
         const strands: [V, V, number][] = [], rp = (arr: V[]) => arr[Math.floor(rr() * arr.length)];
         for (let i = 0; i < anch.length; i++) {
           const order = anch.map((_, j) => j).filter((j) => j !== i).sort((p, q) => spots[i][0] * 0 + Math.hypot(spots[p][0] - spots[i][0], spots[p][1] - spots[i][1]) - Math.hypot(spots[q][0] - spots[i][0], spots[q][1] - spots[i][1]));
-          for (let n = 0; n < 2; n++) strands.push([rp(anch[i]), rp(anch[order[n]]), 2 + rr() * 4]);
-          strands.push([rp(anch[i]), rp(treeA), 3 + rr() * 5]);
-          if (rr() < 0.5) strands.push([rp(anch[i]), rp(anch[order[2]]), 3 + rr() * 5]);
+          for (let n = 0; n < 2; n++) if (order[n] !== undefined) strands.push([rp(anch[i]), rp(anch[order[n]]), 2 + rr() * 4]);
+          if (rr() < 0.5 && order[2] !== undefined) strands.push([rp(anch[i]), rp(anch[order[2]]), 3 + rr() * 5]);
         }
         let nb2 = 0;
         strands.forEach(([p0, p1, sag]) => { const L2 = p0.distanceTo(p1), n = Math.max(3, Math.floor(L2 / 1.7)); for (let q = 1; q < n; q++) { const u = q / n; tmpV.lerpVectors(p0, p1, u); tmpV.y -= Math.sin(u * Math.PI) * sag; gems.push({ p: tmpV.clone(), c: BULB_COLS[(nb2++ + Math.floor(rr() * 3)) % BULB_COLS.length], k: 0.55 }); } });
