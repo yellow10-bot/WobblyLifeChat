@@ -196,6 +196,19 @@ export function startStreet(mount: HTMLElement): () => void {
       const geo = new THREE.PlaneGeometry(12000, w), mat = new THREE.MeshLambertMaterial({ color: c }), m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2;
       const g = new THREE.Group(); g.add(m); g.rotation.y = Math.atan2(-dir.z, dir.x); const p = at(3500, off); p.y = y; g.position.copy(p); sc.add(g); disposables.push(geo, mat);
     }
+    // side roads: a cross road at the end of the houses, a road along the front of the city, streets between the skyscrapers, and a path to every front door
+    const roadMat = new THREE.MeshLambertMaterial({ color: "#7b869c" }), pathMat = new THREE.MeshLambertMaterial({ color: "#cfd8e6" }), lineMat = new THREE.MeshBasicMaterial({ color: "#e8edf6", transparent: true, opacity: 0.55 });
+    disposables.push(roadMat, pathMat, lineMat);
+    const strip = (t0: number, o0: number, t1: number, o1: number, w: number, mat: THREE.Material, y: number, dashed = false) => {
+      const a = at(t0, o0), b = at(t1, o1), L = Math.hypot(b.x - a.x, b.z - a.z), g = new THREE.Group();
+      const geo = new THREE.PlaneGeometry(L, w), m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; g.add(m); disposables.push(geo);
+      if (dashed) for (let d = 4; d < L - 4; d += 12) { const dg = new THREE.PlaneGeometry(5, 0.5), dm = new THREE.Mesh(dg, lineMat); dm.rotation.x = -Math.PI / 2; dm.position.set(d - L / 2, 0.02, 0); g.add(dm); disposables.push(dg); }
+      g.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x); g.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2); sc.add(g);
+    };
+    strip(428, 30, 428, -330, 14, roadMat, 0.07, true);                   // cross road just past the last house, running toward the city
+    strip(300, -110, 1050, -110, 12, roadMat, 0.07, true);                // road along the front of the city
+    for (const t of [520, 690, 838]) strip(t, -110, t, -330, 12, roadMat, 0.07, true);   // streets between the skyscrapers
+    for (let i = 0; i < NH; i++) strip(i * SP, 10.5, i * SP, 21, 5, pathMat, 0.045);      // walkway from each front door to the pavement
     // houses + lamp posts
     const walls = ["#b5483d", "#3f7a62", "#35568a", "#d1a23c", "#6f5d94"];
     const lampGeo = mergeGeometries([box(0.6, 11, 0.6, 0, 5.5, 0, "#232733"), box(2.2, 0.5, 2.2, 0, 0.25, 0, "#232733"), box(1.8, 0.5, 1.8, 0, 11.2, 0, "#232733")])!, lampBulb = mergeGeometries([box(1.4, 1.8, 1.4, 0, 10.2, 0, "#ffe2a0")])!;
@@ -280,7 +293,7 @@ export function startStreet(mount: HTMLElement): () => void {
       // the skyline footprint the user painted: [t, off, width, height] along the street, front row of the silhouette
       const PAINTED: number[][] = [[547, -251.2, 40, 79.6], [562.9, -224.2, 40, 95.3], [577.6, -196.2, 40, 103.2], [591, -167.3, 40.1, 118.8], [634.8, -150, 42.1, 139.6], [742.4, -150, 48.4, 164.9], [886.2, -150, 56.9, 187.9], [776.6, -78.4, 49.1, 174.6], [783.8, -41.6, 49.4, 172.8], [789, -5.5, 49.2, 170.9], [792.6, 30.1, 49.2, 178], [794.5, 64.8, 49.2, 175.2], [795, 97.7, 49.2, 164], [794.1, 129, 49.3, 153], [792.2, 158.6, 49.3, 125.6], [789.3, 187.1, 49.3, 99.1]];
       const lowDetail = low ? 1 : 2;
-      PAINTED.forEach(([t, off, w, h], i) => {
+      PAINTED.filter(([, off]) => Math.abs(off - 38) > 26).forEach(([t, off, w, h], i) => {
         const field = false;
         const tint = tints[Math.floor(rnd() * tints.length)];
         place(w * 0.62, h, w * 0.7, t - w * 0.2, off, tint);       // the building that makes the painted skyline
@@ -288,6 +301,15 @@ export function startStreet(mount: HTMLElement): () => void {
         for (let k = 0; k < lowDetail; k++) place(w * (0.6 + rnd() * 0.3), h * (0.55 + rnd() * 0.3), w * 0.7, t + (rnd() - 0.5) * w, off - w * (0.4 + rnd() * 0.9), tints[Math.floor(rnd() * tints.length)]);
         if (h > 100 && i % 2 === 0) { const a = new THREE.BoxGeometry(1.2, 22, 1.2).toNonIndexed(), au = a.getAttribute("uv"); for (let j = 0; j < au.count; j++) au.setXY(j, 0.015, 0.015); a.setAttribute("color", new THREE.BufferAttribute(new Float32Array(au.count * 3).fill(0.35), 3)); a.rotateY(yaw); const p = at(t - w * 0.2, off); a.translate(p.x, h + 10, p.z); parts.push(a); }
       });
+      // city blocks between the streets: a few lower towers in every block so the roads run between real buildings
+      const cells: [number, number][] = [[438, 512], [528, 682], [698, 830], [846, 980]];
+      for (const [c0, c1] of cells) for (const [o0, o1] of low ? [[-125, -205]] : [[-125, -205], [-210, -295]]) {
+        const nx = Math.max(1, Math.round((c1 - c0) / 60)), ny = 1;
+        for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
+          const w = ((c1 - c0) / nx) * (0.6 + rnd() * 0.25), d = (o0 - o1) * (0.6 + rnd() * 0.2);
+          place(w, 35 + rnd() * 75, d, c0 + ((a + 0.5) * (c1 - c0)) / nx, (o0 + o1) / 2 + (rnd() - 0.5) * 6, tints[Math.floor(rnd() * tints.length)]);
+        }
+      }
       const merged = mergeGeometries(parts, false)!; parts.forEach((g) => g.dispose());
       const cityMesh = new THREE.Mesh(merged, cityMat); cityMesh.frustumCulled = false; sc.add(cityMesh); disposables.push(merged);
     }
