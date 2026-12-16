@@ -283,14 +283,37 @@ export function startStreet(mount: HTMLElement): () => void {
     {
       const parts: THREE.BufferGeometry[] = [], rnd = (() => { let x = 21; return () => ((x = (x * 16807) % 2147483647) / 2147483647); })();
       const tints = ["#9fb0c9", "#b7a99a", "#8a9bb5", "#a9b8c2", "#c2b6a6", "#7f93ad", "#b1a3b8"];
-      const place = (w: number, h: number, d: number, t: number, off: number, tint: string, cap = true) => {
-        const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), uv = g.getAttribute("uv"), nr = g.getAttribute("normal");
-        for (let i = 0; i < uv.count; i++) { const side = Math.abs(nr.getY(i)) < 0.5, span = Math.abs(nr.getX(i)) > 0.5 ? d : w; uv.setXY(i, side ? (uv.getX(i) * span) / 22 : 0.015, side ? (uv.getY(i) * h) / 30 : 0.015); }
+      // one box of a building: windowed wall or a plain painted slab, standing from y0 up by hh
+      const mk = (w: number, hh: number, d: number, y0: number, p: THREE.Vector3, tint: string, windowed: boolean) => {
+        const g = new THREE.BoxGeometry(w, hh, d).toNonIndexed(), uv = g.getAttribute("uv"), nr = g.getAttribute("normal");
+        for (let i = 0; i < uv.count; i++) {
+          const side = Math.abs(nr.getY(i)) < 0.5 && windowed, span = Math.abs(nr.getX(i)) > 0.5 ? d : w;
+          uv.setXY(i, side ? (uv.getX(i) * span) / 22 : 0.015, side ? (uv.getY(i) * hh) / 30 : 0.015);
+        }
         const col = new Float32Array(g.getAttribute("position").count * 3), k = new THREE.Color(tint);
         for (let i = 0; i < col.length; i += 3) { col[i] = k.r; col[i + 1] = k.g; col[i + 2] = k.b; }
         g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-        g.rotateY(yaw); const p = at(t, off); g.translate(p.x, h / 2 - 1, p.z); parts.push(g);
-        if (cap) { const c = new THREE.BoxGeometry(w * 1.04, 1.6, d * 1.04).toNonIndexed(), cu = c.getAttribute("uv"); for (let i = 0; i < cu.count; i++) cu.setXY(i, 0.015, 0.015); const cc = new Float32Array(cu.count * 3).fill(1); c.setAttribute("color", new THREE.BufferAttribute(cc, 3)); c.rotateY(yaw); c.translate(p.x, h - 1 + 0.8, p.z); parts.push(c); }
+        g.rotateY(yaw); g.translate(p.x, y0 + hh / 2, p.z); parts.push(g);
+      };
+      const place = (w: number, h: number, d: number, t: number, off: number, tint: string, cap = true) => {
+        const p = at(t, off), light = "#" + new THREE.Color(tint).lerp(new THREE.Color("#ffffff"), 0.3).getHexString(), dark = "#" + new THREE.Color(tint).multiplyScalar(0.5).getHexString();
+        mk(w + 9, 1.2, d + 9, -0.7, p, "#c9d3e2", false);                                        // paved plaza around the building
+        if (h > 52) {
+          mk(w * 1.16, 13, d * 1.16, 0.5, p, light, true);                                       // low podium, wider than the tower
+          mk(w * 1.2, 1.2, d * 1.2, 13.5, p, "#f1f5fb", false);                                  // snowy podium roof
+          mk(w * 1.17, 3.4, d * 1.17, 0.5, p, "#2b3342", false);                                 // dark glass shopfront band
+          for (const sx of [-0.42, 0.42]) { const q = p.clone().add(new THREE.Vector3(dir.x * w * 1.16 * sx, 0, dir.z * w * 1.16 * sx)); mk(1.6, 5, 1.6, 0.5, q, "#e8e4da", false); }   // entrance columns
+        }
+        const base = h > 52 ? 14.7 : 0.5, full = h - base;
+        if (h > 110) {                                                                           // tall towers step in near the top
+          const lo = full * 0.64;
+          mk(w, lo, d, base, p, tint, true); mk(w * 0.8, full - lo, d * 0.8, base + lo, p, dark === tint ? tint : tint, true);
+          mk(w * 0.9, 1.2, d * 0.9, base + lo - 0.4, p, "#f6f9ff", false);                         // snow on the ledge
+          if (cap) mk(w * 0.84, 1.6, d * 0.84, h - 1.2, p, "#f6f9ff", false);
+        } else {
+          mk(w, full, d, base, p, tint, true);
+          if (cap) mk(w * 1.04, 1.6, d * 1.04, h - 1.2, p, "#f6f9ff", false);
+        }
       };
       // the sections the user outlined on the overhead map: [t0, t1, off0, off1, max height]
       const REGIONS: number[][] = [[316, 406, -92, -26, 80], [445, 492, -214, -130, 110], [534, 677, -224, -126, 150], [710, 816, -198, -123, 170], [856, 985, -241, -112, 210], [445, 992, -98, 22, 230], [455, 992, 55, 92, 120]];
