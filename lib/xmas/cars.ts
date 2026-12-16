@@ -1,6 +1,7 @@
-// Detailed little cars for the winter street. Cars face +x, up is +y, width runs along z.
-// Four models (sedan, hatchback, SUV, delivery van), each with smooth bevelled bodywork, glass, bumpers, grille, lights,
-// number plates, door lines, handles, mirrors, alloy wheels, and a bit of Christmas on top.
+// Little low-poly cars for the winter street, modelled on the user's reference set: chunky boxy bodies, light-blue glass with the
+// seats showing through, thick black bumpers, dark slatted grilles, square headlights and small grey-hubbed wheels.
+// Cars face +x, up is +y, width runs along z. Seven models: convertible, yellow wagon, blue hatchback, red pickup,
+// purple wagon, teal sedan and a white flatbed truck.
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -14,150 +15,132 @@ const paint = (g0: THREE.BufferGeometry, c: string) => {
   return g;
 };
 const bx = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, rz = 0) => paint(new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z), c);
-const cyl = (r: number, h: number, x: number, y: number, z: number, c: string, axis: "x" | "y" | "z" = "y", seg = 16) => {
+const cyl = (r: number, h: number, x: number, y: number, z: number, c: string, axis: "x" | "y" | "z" = "y", seg = 14) => {
   const g = new THREE.CylinderGeometry(r, r, h, seg); if (axis === "z") g.rotateX(Math.PI / 2); else if (axis === "x") g.rotateZ(Math.PI / 2);
   return paint(g.translate(x, y, z), c);
 };
-const ball = (rx: number, ry: number, rz: number, x: number, y: number, z: number, c: string) => paint(new THREE.SphereGeometry(1, 12, 9).scale(rx, ry, rz).translate(x, y, z), c);
 const poly = (pts: number[][]) => { const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]); s.closePath(); return s; };
-/** a smooth, bevelled slab of the given silhouette, `depth` wide in total, centred on z = 0 */
-const slab = (shape: THREE.Shape, depth: number, c: string, bev = 0.22) => {
-  const d = Math.max(0.1, depth - 2 * bev);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 3, curveSegments: 14 });
-  g.translate(0, 0, -d / 2);
+/** a flat-sided slab of the silhouette, `depth` wide in total and centred on z; a small chamfer keeps the edges catching the light */
+const slab = (shape: THREE.Shape, depth: number, c: string, bev = 0.14, z = 0) => {
+  const d = Math.max(0.05, depth - 2 * bev);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: bev > 0, bevelSize: bev, bevelThickness: bev, bevelSegments: 1, curveSegments: 14 });
+  g.translate(0, 0, -d / 2 + z);
   for (const k of Object.keys(g.attributes)) if (k !== "position") g.deleteAttribute(k);
-  return paint(toCreasedNormals(g, 0.75), c);
+  return paint(toCreasedNormals(g, 0.5), c);
 };
+/** a thin box laid along the line (xa,ya)→(xb,yb) */
+const strut = (xa: number, ya: number, xb: number, yb: number, t: number, z: number, c: string, d = t) => paint(new THREE.BoxGeometry(Math.hypot(xb - xa, yb - ya), t, d).rotateZ(Math.atan2(yb - ya, xb - xa)).translate((xa + xb) / 2, (ya + yb) / 2, z), c);
 
 export interface Car {
   g: THREE.Group; body: THREE.Group; wheels: THREE.Mesh[]; R: number; L: number; W: number;
   heads: THREE.Vector3[]; tails: THREE.Vector3[]; dispose: () => void;
 }
+export const CAR_KINDS = 7;
 
-export const CAR_COLORS = ["#c23b3b", "#2d5f9a", "#2f7d4f", "#e3b23c", "#eef2f8", "#6f5d94", "#d9742b", "#2a2f3a"];
+interface Cfg { L: number; W: number; R: number; wF: number; wR: number; belt: number; color: string; top: number[][]; tailY: number }
+interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number; wins: [number, number][]; seats: number[]; open?: boolean }
 
-export function buildCar(kind: 0 | 1 | 2 | 3, color: string): Car {
+const BLACK = "#16171b", GREY = "#8d929c", SEAT = "#59606c", SNOW = "#f6f9ff";
+
+export function buildCar(kind: number): Car {
   const P: THREE.BufferGeometry[] = [], GL: THREE.BufferGeometry[] = [], LT: THREE.BufferGeometry[] = [];
-  const chrome = "#cfd5e0", dark = "#15171c", glass = "#223148", trim = "#2a2d36", snow = "#f6f9ff";
-  // per-model proportions
-  const M = [
-    { L: 15.2, W: 5.8, R: 1.15, belt: 3.0, wF: 4.9, wR: -4.9 },
-    { L: 13.4, W: 5.6, R: 1.1, belt: 3.0, wF: 4.2, wR: -4.1 },
-    { L: 15.6, W: 6.2, R: 1.35, belt: 3.5, wF: 5.0, wR: -5.0 },
-    { L: 16.6, W: 6.4, R: 1.3, belt: 3.1, wF: 5.5, wR: -4.7 },
-  ][kind];
-  const { L, W, R, belt, wF, wR } = M, ys = 0.8, ar = R + 0.52, Wc = W * 0.84;
+  const glass = "#a8d4ec", ys = 0.7;
+  // ---- the seven models
+  const CF: [Cfg, Cab][] = [
+    [{ L: 14.6, W: 6.0, R: 1.05, wF: 4.6, wR: -4.5, belt: 3.0, color: "#c46be3", tailY: 2.4, top: [[-7.3, 2.75], [-6.8, 3.0], [3.0, 3.0], [7.3, 2.4]] }, { xb0: -3.2, xr0: -3.2, xr1: 1.5, xb1: 2.7, roof: 4.9, wins: [], seats: [-0.9, -3.8], open: true }],
+    [{ L: 14.2, W: 5.9, R: 1.05, wF: 4.5, wR: -4.5, belt: 3.0, color: "#f2b92e", tailY: 2.3, top: [[-7.1, 3.0], [3.0, 3.0], [7.1, 2.35]] }, { xb0: -6.4, xr0: -6.2, xr1: 1.6, xb1: 3.1, roof: 5.7, wins: [[-5.8, -3.3], [-2.9, -0.6], [-0.2, 2.2]], seats: [0.1, -2.4] }],
+    [{ L: 12.4, W: 5.6, R: 1.0, wF: 4.0, wR: -3.8, belt: 2.9, color: "#4aa8e8", tailY: 2.3, top: [[-6.2, 2.9], [2.5, 2.9], [6.2, 2.3]] }, { xb0: -5.2, xr0: -4.5, xr1: 0.5, xb1: 2.3, roof: 5.5, wins: [[-4.2, -1.1], [-0.7, 1.8]], seats: [-0.2, -2.9] }],
+    [{ L: 15.4, W: 6.0, R: 1.1, wF: 4.8, wR: -4.6, belt: 3.0, color: "#a8241f", tailY: 2.3, top: [[-7.7, 2.1], [-2.7, 2.1], [-2.7, 3.0], [3.5, 3.0], [7.7, 2.4]] }, { xb0: -2.7, xr0: -2.1, xr1: 1.6, xb1: 3.3, roof: 5.7, wins: [[-1.7, 2.2]], seats: [-0.3] }],
+    [{ L: 15.4, W: 6.2, R: 1.15, wF: 5.0, wR: -5.0, belt: 3.1, color: "#7a3cd8", tailY: 2.5, top: [[-7.7, 3.1], [3.7, 3.1], [7.7, 2.5]] }, { xb0: -7.0, xr0: -6.8, xr1: 2.0, xb1: 3.7, roof: 5.9, wins: [[-6.4, -4.0], [-3.6, -0.9], [-0.5, 2.7]], seats: [0.3, -2.4, -5.0] }],
+    [{ L: 14.8, W: 5.8, R: 1.05, wF: 4.7, wR: -4.6, belt: 3.0, color: "#63d9d9", tailY: 2.4, top: [[-7.4, 3.0], [3.0, 3.0], [7.4, 2.35]] }, { xb0: -4.1, xr0: -3.3, xr1: 1.1, xb1: 2.9, roof: 5.5, wins: [[-3.0, -0.4], [0.0, 2.1]], seats: [-0.1, -2.6] }],
+    [{ L: 17.6, W: 6.4, R: 1.2, wF: 5.7, wR: -4.9, belt: 3.7, color: "#ececee", tailY: 3.4, top: [[-8.8, 2.8], [-1.4, 2.8], [-1.4, 3.7], [8.4, 3.7], [8.8, 3.4]] }, { xb0: -1.4, xr0: -1.1, xr1: 6.4, xb1: 7.2, roof: 7.3, wins: [[-0.7, 2.7], [3.1, 6.3]], seats: [4.2, 0.6] }],
+  ];
+  const [cf, cb] = CF[kind];
+  const { L, W, R, wF, wR, belt, color, top, tailY } = cf, Wc = W - 0.7;
 
-  // ---- lower body with real wheel arches
-  const sh = new THREE.Shape();
-  if (kind !== 3) {
-    sh.moveTo(-L / 2, ys); sh.lineTo(-L / 2, belt - 0.5); sh.quadraticCurveTo(-L / 2, belt, -L / 2 + 0.9, belt);
-    sh.lineTo(L / 2 - 4.6, belt); sh.quadraticCurveTo(L / 2 - 1.6, belt - 0.05, L / 2, belt - 0.8);
-    sh.lineTo(L / 2, ys + 0.15);
-  } else {
-    sh.moveTo(-L / 2, ys); sh.lineTo(-L / 2, 7.0); sh.quadraticCurveTo(-L / 2, 7.4, -L / 2 + 0.6, 7.4); sh.lineTo(-1.4, 7.4); sh.quadraticCurveTo(-1.0, 7.4, -0.95, 6.9);
-    sh.lineTo(-0.9, 6.0); sh.lineTo(2.6, 6.0); sh.lineTo(5.3, 3.6); sh.lineTo(L / 2 - 1.2, 3.35); sh.quadraticCurveTo(L / 2, 3.2, L / 2, 2.5); sh.lineTo(L / 2, ys + 0.15);
-  }
-  sh.lineTo(wF + ar, ys); sh.absarc(wF, ys, ar, 0, Math.PI, false); sh.lineTo(wR + ar, ys); sh.absarc(wR, ys, ar, 0, Math.PI, false); sh.lineTo(-L / 2, ys);
-  P.push(slab(sh, W, color));
-
-  // ---- cabin, glass, pillars
-  let roofY = 5.0, roofX0 = -2.9, roofX1 = 1.6;
-  if (kind !== 3) {
-    const cab = kind === 0 ? [[-4.5, belt], [-3.0, 4.9], [1.6, 4.9], [3.5, belt]] : kind === 1 ? [[-6.3, belt], [-5.1, 5.0], [1.2, 5.0], [3.1, belt]] : [[-6.9, belt], [-6.5, 5.75], [2.0, 5.75], [3.9, belt]];
-    roofY = cab[1][1]; roofX0 = cab[1][0]; roofX1 = cab[2][0];
-    P.push(slab(poly(cab), Wc, color, 0.2));
-    // side windows (front + rear door glass, B-pillar between them)
-    const x0 = cab[0][0] + 0.5, x3 = cab[3][0] - 0.5, g0 = belt + 0.35, g1 = roofY - 0.4, mid = (kind === 1 ? -1.5 : kind === 0 ? -0.9 : -1.4);
-    const topL = cab[1][0] + 0.7, topR = cab[2][0] - 0.1;
-    GL.push(slab(poly([[x0 + 0.35, g0], [topL, g1], [mid - 0.2, g1], [mid - 0.2, g0]]), Wc + 0.12, glass, 0.03), slab(poly([[mid + 0.2, g0], [mid + 0.2, g1], [topR, g1], [x3 - 0.2, g0]]), Wc + 0.12, glass, 0.03));
-    if (kind === 2) GL.push(slab(poly([[-6.45, g0], [-6.15, g1], [-4.6, g1], [-4.6, g0]]), Wc + 0.12, glass, 0.03));
-    // windscreen + rear screen: tilted panes sitting proud of the roof pillars
-    const pane = (xa: number, ya: number, xb: number, yb: number) => {
-      const dx = xb - xa, dy = yb - ya, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx); let nx = dy / len, ny = -dx / len; if (ny < 0) { nx = -nx; ny = -ny; }
-      GL.push(paint(new THREE.BoxGeometry(len - 0.5, 0.18, Wc - 0.9).rotateZ(ang).translate((xa + xb) / 2 + nx * 0.07, (ya + yb) / 2 + ny * 0.07, 0), glass));
-    };
-    pane(cab[3][0] - 0.08, cab[3][1] + 0.18, cab[2][0] + 0.05, cab[2][1] - 0.2); pane(cab[0][0] + 0.08, cab[0][1] + 0.18, cab[1][0] - 0.05, cab[1][1] - 0.2);
-    // mirrors
-    for (const s of [-1, 1]) P.push(bx(0.9, 0.7, 0.5, cab[3][0] - 0.9, belt + 0.85, s * (Wc / 2 + 0.55), color), bx(0.25, 0.25, 0.6, cab[3][0] - 0.85, belt + 0.6, s * (Wc / 2 + 0.2), trim));
-    // roof snow
-    P.push(slab(poly([[roofX0 + 0.1, roofY + 0.02], [roofX0 + 0.35, roofY + 0.36], [roofX1 - 0.35, roofY + 0.36], [roofX1 - 0.1, roofY + 0.02]]), Wc * 0.86, snow, 0.12));
-    // antenna
-    P.push(cyl(0.05, 2.2, roofX0 + 0.4, roofY + 1.1, -Wc * 0.3, dark));
-    // snow on the hood and boot
-    P.push(slab(poly([[L / 2 - 6.0, belt], [L / 2 - 5.6, belt + 0.25], [L / 2 - 2.2, belt + 0.2], [L / 2 - 1.4, belt - 0.15], [L / 2 - 2.2, belt]]), W * 0.55, snow, 0.1));
-  } else {
-    // delivery van: cab windows, windscreen, mirror, big festive cargo box
-    GL.push(slab(poly([[-0.2, 3.95], [-0.2, 5.6], [2.35, 5.6], [4.35, 3.95]]), W + 0.12, glass, 0.03));
-    const dx = 5.3 - 2.6, dy = 3.6 - 6.0, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx), nx = -dy / len, ny = dx / len;
-    GL.push(paint(new THREE.BoxGeometry(len - 0.5, 0.2, W - 1.1).rotateZ(ang).translate(3.95 + nx * 0.07, 4.8 + ny * 0.07, 0), glass));
-    for (const s of [-1, 1]) P.push(bx(0.9, 0.9, 0.5, 4.2, 4.8, s * (W / 2 + 0.55), color), bx(0.25, 0.25, 0.6, 4.2, 4.5, s * (W / 2 + 0.2), trim));
-    P.push(bx(9.4, 0.7, W + 0.1, -4.4, 3.6, 0, "#c23b3b"), bx(9.4, 0.22, W + 0.12, -4.4, 4.05, 0, "#f6f9ff"));   // festive stripe
-    P.push(bx(9.7, 0.4, W - 0.2, -4.35, 7.55, 0, snow));                                                                                       // snow on the roof
-    for (const s of [-1, 1]) P.push(paint(new THREE.TorusGeometry(1.5, 0.38, 8, 22).translate(-4.4, 5.55, s * (W / 2 + 0.2)), "#2f7a4f"), bx(1.0, 0.8, 0.2, -4.4, 4.0, s * (W / 2 + 0.3), "#c23b3b"), bx(0.2, 0.8, 0.3, -2.9, 5.8, s * (W / 2 + 0.3), "#c23b3b"));
-    roofY = 7.4; roofX0 = -L / 2 + 0.6; roofX1 = -1.0;
-    P.push(cyl(0.06, 2.4, -L / 2 + 1.2, 8.5, W * 0.3, dark));
+  // ---- lower body with wheel arches
+  {
+    const sh = new THREE.Shape(), ar = R + 0.45;
+    sh.moveTo(-L / 2, ys); for (const [x, y] of top) sh.lineTo(x, y);
+    sh.lineTo(L / 2, ys + 0.2);
+    sh.lineTo(wF + ar, ys); sh.absarc(wF, ys, ar, 0, Math.PI, false); sh.lineTo(wR + ar, ys); sh.absarc(wR, ys, ar, 0, Math.PI, false); sh.lineTo(-L / 2, ys);
+    P.push(slab(sh, W, color, 0.16));
   }
 
-  // ---- body details: grille, bumpers, skirts, door lines, handles, plates, exhaust
-  const noseY = kind === 3 ? 2.9 : belt - 0.85;
-  P.push(bx(0.3, 0.95, W * 0.5, L / 2 + 0.02, ys + 1.15, 0, dark), bx(0.34, 0.12, W * 0.5, L / 2 + 0.05, ys + 1.0, 0, chrome), bx(0.34, 0.12, W * 0.5, L / 2 + 0.05, ys + 1.4, 0, chrome),
-    bx(0.7, 0.55, W * 0.96, L / 2 - 0.1, ys + 0.1, 0, chrome), bx(0.7, 0.6, W * 0.96, -L / 2 + 0.1, ys + 0.15, 0, chrome),
-    bx(L * 0.46, 0.22, 0.14, (wF + wR) / 2, ys + 0.35, W / 2 + 0.02, trim), bx(L * 0.46, 0.22, 0.14, (wF + wR) / 2, ys + 0.35, -W / 2 - 0.02, trim));
+  // ---- cabin: roof, pillars, glass, and the seats you can see inside
+  {
+    const { xb0, xr0, xr1, xb1, roof, wins, seats, open } = cb, hr = roof - belt, xRear = (y: number) => xb0 + ((xr0 - xb0) * (y - belt)) / hr, xFront = (y: number) => xb1 + ((xr1 - xb1) * (y - belt)) / hr;
+    const zc = Wc / 2;
+    for (const s of [-1, 1]) P.push(strut(xb1, belt, xr1, roof, 0.55, s * zc, color));                                           // A pillars
+    if (!open) {
+      P.push(bx(xr1 - xr0 + 0.7, 0.42, W - 0.3, (xr0 + xr1) / 2, roof - 0.2, 0, color), bx(xr1 - xr0 - 0.2, 0.26, W - 1.6, (xr0 + xr1) / 2, roof + 0.1, 0, SNOW));
+      for (const s of [-1, 1]) P.push(strut(xb0, belt, xr0, roof, 0.8, s * zc, color));                                         // C pillars
+      for (let i = 0; i + 1 < wins.length; i++) for (const s of [-1, 1]) P.push(bx(0.55, hr, 0.5, (wins[i][1] + wins[i + 1][0]) / 2, belt + hr / 2, s * zc, color));   // B pillars
+      GL.push(strut(xb0 + 0.12, belt + 0.3, xr0 + 0.12, roof - 0.3, 0.14, 0, glass, Wc - 1.2));                                  // rear glass
+      const yb = belt + 0.3, yt = roof - 0.45;
+      for (const [a, b] of wins) for (const s of [-1, 1]) {                                                                      // side windows
+        const lt = Math.max(a, xRear(yt) + 0.5), rt = Math.min(b, xFront(yt) - 0.35);
+        GL.push(slab(poly([[a, yb], [b, yb], [rt, yt], [lt, yt]]), 0.14, glass, 0, s * (zc - 0.02)));
+      }
+    } else {
+      P.push(bx(0.5, 0.5, W - 0.5, xr1, roof - 0.1, 0, color));                                                                  // top of the windscreen frame
+    }
+    GL.push(strut(xb1 - 0.1, belt + 0.3, xr1 - 0.05, roof - 0.35, 0.14, 0, glass, Wc - 0.95));                                   // windscreen
+    for (const x of seats) for (const s of [-1, 1]) P.push(bx(1.8, 0.7, 1.8, x, belt + 0.35, s * Wc * 0.24, SEAT), bx(0.55, 1.8, 1.8, x - 0.8, belt + 1.4, s * Wc * 0.24, SEAT));
+    P.push(bx(1.3, 0.8, Wc - 0.5, xb1 - 1.0, belt + 0.4, 0, "#3a3e47"), bx(0.2, 1.1, 1.1, xb1 - 1.8, belt + 1.0, -Wc * 0.24, BLACK, -0.5));
+    if (open) P.push(bx(3.2, 1.0, W - 0.7, xb0 - 0.4, belt + 0.5, 0, "#4a4e57"), bx(0.5, 1.7, W - 0.9, xb0 + 1.4, belt + 0.8, 0, "#4a4e57"));   // folded roof behind the rear seat
+    for (const s of [-1, 1]) {                                                                                                   // mirrors, door line, handle
+      P.push(bx(0.55, 0.65, 0.55, xb1 - 0.5, belt + 0.95, s * (W / 2 + 0.3), BLACK));
+      const lx = open ? 0 : (wins.length ? wins[wins.length - 1][0] - 0.2 : xb1 - 1.8);
+      P.push(bx(0.07, belt - 0.9, 0.08, lx, (belt + ys) / 2 + 0.1, s * (W / 2 + 0.01), "#2a2c33"), bx(0.6, 0.15, 0.14, lx + 0.9, belt - 0.5, s * (W / 2 + 0.06), BLACK));
+    }
+  }
+
+  // ---- pickup bed / flatbed with wooden sides and some cargo
+  if (kind === 3) {
+    const x0 = -7.5, x1 = -2.9, bl = x1 - x0, cx = (x0 + x1) / 2;
+    P.push(bx(bl, 0.2, W - 0.3, cx, 2.2, 0, "#7b4c2d"));
+    for (const s of [-1, 1]) P.push(bx(bl, 1.2, 0.4, cx, 2.8, s * (W / 2 - 0.35), color), bx(bl - 0.5, 0.75, 0.3, cx, 2.65, s * (W / 2 - 0.55), "#5e3a24"));
+    P.push(bx(0.4, 1.3, W - 0.3, x0, 2.8, 0, color), bx(0.4, 1.2, W - 0.3, x1, 2.8, 0, color));
+    P.push(bx(1.6, 1.4, 1.6, cx - 0.6, 3.0, 1.0, "#c23b3b"), bx(1.7, 0.2, 0.3, cx - 0.6, 3.0, 1.0, "#f2c14e"), bx(0.3, 1.5, 1.7, cx - 0.6, 3.0, 1.0, "#f2c14e"), bx(1.3, 1.1, 1.3, cx + 1.1, 2.85, -1.2, "#2d5f9a"), bx(1.4, 0.18, 0.3, cx + 1.1, 2.85, -1.2, SNOW));
+  }
+  if (kind === 6) {
+    const x0 = -8.6, x1 = -1.7, bl = x1 - x0, cx = (x0 + x1) / 2;
+    P.push(bx(bl, 0.3, W - 0.2, cx, 2.95, 0, "#b0763c"));
+    for (const s of [-1, 1]) P.push(bx(bl, 1.0, 0.35, cx, 3.5, s * (W / 2 - 0.3), "#f4f4f6"), bx(bl - 0.5, 0.6, 0.28, cx, 3.45, s * (W / 2 - 0.5), "#5e3a24"));
+    P.push(bx(0.35, 1.0, W - 0.2, x0, 3.5, 0, "#f4f4f6"), bx(0.35, 1.0, W - 0.2, x1, 3.5, 0, "#f4f4f6"));
+    for (let k = 0; k < 4; k++) P.push(paint(new THREE.ConeGeometry(2.0 - k * 0.4, 1.7, 9).translate(cx - 2.2, 4.6 + k * 1.15, 0), "#2f7a4f"));   // a Christmas tree on the back
+    P.push(cyl(0.2, 0.8, cx - 2.2, 3.5, 0, "#6b4a33", "y", 6), bx(1.8, 1.5, 1.8, cx + 1.8, 3.9, 0.9, "#c23b3b"), bx(1.9, 0.2, 0.3, cx + 1.8, 3.9, 0.9, "#f2c14e"), bx(1.5, 1.3, 1.6, cx + 2.4, 3.8, -1.3, "#2f7d4f"));
+  }
+
+  // ---- bumpers, grille, sills, plates, lights
+  const hz = W / 2 - 0.95, hy = 2.25;
+  P.push(bx(1.1, 1.05, W + 0.15, L / 2 + 0.1, 0.95, 0, BLACK), bx(1.1, 1.0, W + 0.15, -L / 2 - 0.05, 0.95, 0, BLACK));
+  P.push(bx(0.3, 1.15, W * 0.52, L / 2 + 0.02, 2.2, 0, "#23252c"));
+  for (let k = 0; k < 4; k++) P.push(bx(0.34, 0.1, W * 0.5, L / 2 + 0.05, 1.8 + k * 0.28, 0, "#4a4e58"));
   for (const s of [-1, 1]) {
-    const z = s * (W / 2 + 0.02), dl = kind === 3 ? [1.2] : [wR + 2.4, (wF + wR) / 2 + 0.3, wF - 2.0];
-    for (const dxl of dl) P.push(bx(0.07, kind === 3 ? 3.0 : 2.1, 0.07, dxl, kind === 3 ? 4.6 : ys + 1.2 + (belt - 2.0) / 2 + 0.4, z, "#1b1d24"));
-    for (const hx of kind === 3 ? [0.4, -8] : [wR + 3.3, (wF + wR) / 2 + 1.1]) if (hx > -7.9) P.push(bx(0.9, 0.16, 0.18, hx, belt - 0.5, s * (W / 2 + 0.07), chrome));
+    P.push(bx(L * 0.5, 0.32, 0.12, (wF + wR) / 2, ys + 0.22, s * (W / 2 + 0.03), GREY));
+    P.push(bx(0.4, 1.15, 1.35, L / 2 - 0.02, hy, s * hz, "#2a2c33"));
+    LT.push(bx(0.2, 0.85, 1.05, L / 2 + 0.17, hy, s * hz, "#f6edcf"), bx(0.2, 0.32, 0.6, L / 2 + 0.17, 1.65, s * hz, "#ffb347"));
+    LT.push(bx(0.2, 0.6, 1.2, -L / 2 - 0.12, tailY, s * hz, "#ff2a2a"));
   }
-  P.push(bx(0.12, 0.8, 1.9, L / 2 + 0.08, ys + 0.3, 0, "#f4f6fa"), bx(0.14, 0.12, 1.2, L / 2 + 0.1, ys + 0.3, 0, "#3a4a7a"), bx(0.12, 0.8, 1.9, -L / 2 - 0.08, ys + 0.45, 0, "#f4f6fa"), bx(0.14, 0.12, 1.2, -L / 2 - 0.1, ys + 0.45, 0, "#3a4a7a"));
-  P.push(cyl(0.22, 0.9, -L / 2 - 0.2, ys + 0.15, W * 0.32, "#3b3e47", "x", 10));
+  P.push(bx(0.12, 0.55, 1.6, L / 2 + 0.68, 0.95, 0, "#f4f6fa"), bx(0.12, 0.55, 1.6, -L / 2 - 0.62, 0.95, 0, "#f4f6fa"));
+  const heads = [-1, 1].map((s) => new THREE.Vector3(L / 2 + 0.6, hy, s * hz)), tails = [-1, 1].map((s) => new THREE.Vector3(-L / 2 - 0.5, tailY, s * hz));
+  if (kind === 1 || kind === 5) P.push(paint(new THREE.TorusGeometry(0.95, 0.27, 6, 16).translate(L / 2 + 0.3, 2.2, 0), "#2f7a4f"), bx(0.2, 0.5, 0.5, L / 2 + 0.34, 1.35, 0, "#c23b3b"));   // wreath on the grille
 
-  // ---- lights (glow in their own unlit material)
-  const hz = W * 0.32, hy = kind === 3 ? 2.35 : belt - 1.25;
-  for (const s of [-1, 1]) {
-    P.push(bx(0.25, 0.9, 1.5, L / 2 - 0.05, hy, s * hz, chrome));
-    LT.push(bx(0.2, 0.62, 1.2, L / 2 + 0.1, hy, s * hz, "#fff6d4"), bx(0.2, 0.28, 0.4, L / 2 + 0.1, ys + 0.65, s * (W * 0.42), "#ffcf6a"));
-    LT.push(bx(0.2, 0.55, 1.5, -L / 2 - 0.08, belt - 0.75 + (kind === 3 ? 1.2 : 0), s * (W * 0.34), "#ff2a2a"), bx(0.16, 0.18, 0.5, -L / 2 - 0.1, ys + 0.85, s * (W * 0.42), "#ffa040"));
-  }
-  const heads = [-1, 1].map((s) => new THREE.Vector3(L / 2 + 0.5, hy, s * hz)), tails = [-1, 1].map((s) => new THREE.Vector3(-L / 2 - 0.5, belt - 0.75 + (kind === 3 ? 1.2 : 0), s * W * 0.34));
-
-  // ---- a bit of Christmas
-  if (kind === 0) { P.push(paint(new THREE.TorusGeometry(0.95, 0.28, 8, 20).translate(L / 2 + 0.25, ys + 1.15, 0), "#2f7a4f")); P.push(bx(0.2, 0.5, 0.55, L / 2 + 0.3, ys + 0.35, 0, "#c23b3b")); }
-  if (kind === 1) {   // a little tree strapped to the roof
-    const tx = (roofX0 + roofX1) / 2;
-    P.push(bx(1.0, 0.18, Wc * 0.9, tx, roofY + 0.45, 0, "#3b3e47"), cyl(0.18, 0.7, tx, roofY + 0.75, 0, "#6b4a33"));
-    for (let k = 0; k < 4; k++) P.push(paint(new THREE.ConeGeometry(1.9 - k * 0.38, 1.5, 9).translate(tx, roofY + 1.5 + k * 1.05, 0), "#2f7a4f"));
-    LT.push(ball(0.2, 0.2, 0.2, tx + 0.5, roofY + 2.2, 0.9, "#ffd24a"), ball(0.2, 0.2, 0.2, tx - 0.6, roofY + 3.0, -0.7, "#ff5a5a"), ball(0.2, 0.2, 0.2, tx + 0.2, roofY + 4.2, 0.2, "#6fd0ff"), ball(0.3, 0.3, 0.3, tx, roofY + 5.3, 0, "#fff1a8"));
-  }
-  if (kind === 2) {   // roof rack with presents
-    const tx = (roofX0 + roofX1) / 2;
-    for (const s of [-1, 1]) P.push(bx(roofX1 - roofX0 - 0.6, 0.18, 0.2, tx, roofY + 0.55, s * Wc * 0.4, "#3b3e47"));
-    for (const k of [-1, 1]) P.push(bx(0.2, 0.18, Wc * 0.8, tx + k * 2.6, roofY + 0.55, 0, "#3b3e47"));
-    P.push(bx(2.4, 1.8, 2.0, tx - 1.8, roofY + 1.55, 0.5, "#c23b3b"), bx(2.5, 0.25, 0.4, tx - 1.8, roofY + 1.55, 0.5, "#f2c14e"), bx(0.4, 1.9, 2.1, tx - 1.8, roofY + 1.55, 0.5, "#f2c14e"));
-    P.push(bx(1.9, 1.5, 1.7, tx + 1.3, roofY + 1.4, -0.7, "#2d5f9a"), bx(0.35, 1.6, 1.8, tx + 1.3, roofY + 1.4, -0.7, "#f6f9ff"), bx(2.0, 0.25, 0.35, tx + 1.3, roofY + 1.4, -0.7, "#f6f9ff"));
-    P.push(bx(1.5, 1.2, 1.4, tx + 0.2, roofY + 2.75, 0.2, "#2f7d4f"), bx(0.3, 1.3, 1.5, tx + 0.2, roofY + 2.75, 0.2, "#f2c14e"));
-  }
-  if (kind === 0 || kind === 2) for (const s of [-1, 1]) {   // reindeer antlers on the windows
-    const ax = kind === 0 ? -1.2 : -1.0, ay = roofY - 0.2;
-    const z = s * (Wc / 2 + 0.4), rod = (r: number, len: number, x: number, y: number, rz: number) => paint(new THREE.CylinderGeometry(r, r, len, 6).rotateZ(rz).translate(x, y, z), "#7a5233");
-    P.push(rod(0.08, 1.6, ax, ay + 0.8, 0), rod(0.06, 0.9, ax - 0.35, ay + 1.5, 0.6), rod(0.06, 0.8, ax + 0.32, ay + 1.3, -0.6));
-  }
-
-  const mBody = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x666a70 });
-  const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 140, specular: 0xaabbdd });
+  const mBody = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 45, specular: 0x555a62 });
+  const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.58, depthWrite: false, shininess: 120, specular: 0xbbccee });
   const mLight = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const mWheel = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x333333 });
+  const mWheel = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 25, specular: 0x222222 });
   const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
   const geos: THREE.BufferGeometry[] = [];
-  const mk = (gs: THREE.BufferGeometry[], mat: THREE.Material) => { const geo = mergeGeometries(gs, false)!; geos.push(geo); const m = new THREE.Mesh(geo, mat); body.add(m); return m; };
-  mk(P, mBody); mk(GL, mGlass); mk(LT, mLight);
+  const mk = (gs: THREE.BufferGeometry[], mat: THREE.Material, order = 0) => { const geo = mergeGeometries(gs, false)!; geos.push(geo); const m = new THREE.Mesh(geo, mat); m.renderOrder = order; body.add(m); return m; };
+  mk(P, mBody); mk(LT, mLight); mk(GL, mGlass, 2);
 
-  // ---- alloy wheel: tyre, rim, hub and spokes on both faces
-  const WG: THREE.BufferGeometry[] = [paint(new THREE.TorusGeometry(R - 0.32, 0.32, 12, 30).scale(1, 1, 1.5), "#16171b"), cyl(R - 0.5, 0.78, 0, 0, 0, "#c3c9d4", "z", 24), cyl(R - 0.62, 0.84, 0, 0, 0, "#9aa3b2", "z", 24), cyl(0.3, 0.98, 0, 0, 0, "#3b3e47", "z", 12)];
-  for (const z of [-0.43, 0.43]) for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); WG.push(paint(new THREE.BoxGeometry(R - 0.75, 0.2, 0.08).translate((R - 0.75) / 2 + 0.1, 0, 0).rotateZ(a).translate(0, 0, z), "#dfe4ee")); void c; void s; }
+  // ---- small wheels: black tyre, grey hub, dark centre cap
+  const WG: THREE.BufferGeometry[] = [cyl(R, 1.0, 0, 0, 0, "#17181c", "z", 14), cyl(R * 0.56, 1.08, 0, 0, 0, "#b9bec8", "z", 12), cyl(R * 0.22, 1.14, 0, 0, 0, "#4a4e58", "z", 8)];
   const wGeo = mergeGeometries(WG, false)!; geos.push(wGeo);
   const wheels: THREE.Mesh[] = [];
-  for (const x of [wF, wR]) for (const s of [-1, 1]) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, s * (W / 2 - 0.62)); g.add(w); wheels.push(w); }
-  g.position.y = 0;
+  for (const x of [wF, wR]) for (const s of [-1, 1]) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, s * (W / 2 - 0.65)); g.add(w); wheels.push(w); }
   return { g, body, wheels, R, L, W, heads, tails, dispose: () => { geos.forEach((x) => x.dispose()); [mBody, mGlass, mLight, mWheel].forEach((m) => m.dispose()); } };
 }

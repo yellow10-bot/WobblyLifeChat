@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Wobbly3D, WINTER, SANTA } from "./wobbly3d";
-import { buildCar, CAR_COLORS, type Car } from "./cars";
+import { buildCar, CAR_KINDS, type Car } from "./cars";
 
 declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmasSantaTest?: boolean; __xmas?: unknown } }
 
@@ -617,21 +617,28 @@ export function startStreet(mount: HTMLElement): () => void {
 
     // ---------------- traffic: detailed cars that drive both ways past the crosswalk and give way to anybody on it
     const carYaw = Math.atan2(-dir.z, dir.x), T_MIN = -90, T_MAX = 330;
-    interface Veh { m: Car; t: number; v: number; vPrev: number; dirn: 1 | -1; lane: number; vMax: number; heads: THREE.Sprite[]; tails: THREE.Sprite[]; pool: THREE.Mesh; ph: number }
-    const vehs: Veh[] = [];
+    interface Fx { heads: THREE.Sprite[]; tails: THREE.Sprite[]; pool: THREE.Mesh }
+    interface Veh { m: Car; t: number; v: number; vPrev: number; dirn: 1 | -1; lane: number; vMax: number; ph: number }
+    const vehs: Veh[] = [], carFx = new Map<Car, Fx>(), pool: Car[] = [];
     {
-      const plan: [0 | 1 | 2 | 3, string, 1 | -1][] = low ? [[0, CAR_COLORS[1], 1], [2, CAR_COLORS[0], -1], [3, "#eef2f8", 1]] : [[0, CAR_COLORS[1], 1], [2, CAR_COLORS[0], -1], [3, "#eef2f8", 1], [1, CAR_COLORS[3], -1]];
-      plan.forEach(([kind, col, dn], i) => {
-        const m = buildCar(kind, col); disposables.push({ dispose: m.dispose } as unknown as THREE.Material);
+      for (let k = 0; k < CAR_KINDS; k++) {       // every model is built once; the traffic picks from this pool and swaps cars as they come round again
+        const m = buildCar(k); disposables.push({ dispose: m.dispose } as unknown as THREE.Material);
         const mk = (c: number, size: number, p: THREE.Vector3) => { const mat = new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(mat); sp.position.copy(p); sp.scale.set(size, size, 1); m.g.add(sp); disposables.push(mat); return sp; };
         const heads = m.heads.map((p) => mk(0xfff0c0, 6.5, p)), tails = m.tails.map((p) => mk(0xff3030, 3.8, p));
         const pmat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffeab8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }), pgeo = new THREE.PlaneGeometry(30, 15).rotateX(-Math.PI / 2);
-        const pool = new THREE.Mesh(pgeo, pmat); pool.position.set(m.L / 2 + 12, 0.1, 0); m.g.add(pool); disposables.push(pmat, pgeo);
-        const span = T_MAX - T_MIN, lanePos = dn > 0 ? Math.floor(i / 2) : Math.floor(i / 2);
-        vehs.push({ m, t: T_MIN + span * ((lanePos + 0.35 + (i % 2) * 0.1) / Math.ceil(plan.length / 2)), v: 0, vPrev: 0, dirn: dn, lane: dn > 0 ? LANE_NEAR : LANE_FAR, vMax: 20 + (i % 3) * 3, heads, tails, pool, ph: i * 1.7 });
-        sc.add(m.g);
-      });
+        const poolM = new THREE.Mesh(pgeo, pmat); poolM.position.set(m.L / 2 + 12, 0.1, 0); m.g.add(poolM); disposables.push(pmat, pgeo);
+        carFx.set(m, { heads, tails, pool: poolM }); m.g.visible = false; sc.add(m.g); pool.push(m);
+      }
+      const n = low ? 3 : 4, order = [3, 0, 6, 1, 4, 5, 2];
+      for (let i = 0; i < n; i++) {
+        const dn: 1 | -1 = i % 2 ? -1 : 1, m = pool[order[i]]; m.g.visible = true;
+        vehs.push({ m, t: T_MIN + (T_MAX - T_MIN) * ((Math.floor(i / 2) + 0.35 + (i % 2) * 0.1) / Math.ceil(n / 2)), v: 0, vPrev: 0, dirn: dn, lane: dn > 0 ? LANE_NEAR : LANE_FAR, vMax: 20 + (i % 3) * 3, ph: i * 1.7 });
+      }
     }
+    const swapCar = (c: Veh) => {                 // a car that has driven off comes back as a different model
+      const free = pool.filter((m) => !vehs.some((o) => o.m === m)); if (!free.length) return;
+      c.m.g.visible = false; c.m = free[Math.floor(Math.random() * free.length)]; c.m.g.visible = true;
+    };
     const roadClear = () => vehs.every((c) => { const d = (CT - c.t) * c.dirn; return !(d > -16 && d < 80); });
     const tickCars = (dt: number, time: number) => {
       const pedOn = crowd.some((k) => k.cross), nk = Math.min(1, Math.max(curEnv.night, curEnv.dusk * 0.7) * 1.3);
@@ -641,14 +648,14 @@ export function startStreet(mount: HTMLElement): () => void {
         if (pedOn) { const dStop = (CT - c.t) * c.dirn - c.m.L / 2 - 6; if (dStop > -3 && dStop < 55) target = Math.min(target, Math.max(0, dStop - 1.5) * 1.1); }
         c.v += Math.max(-18 * dt, Math.min(6 * dt, target - c.v)); if (c.v < 0.05 && target === 0) c.v = 0;
         c.t += c.dirn * c.v * dt;
-        if ((c.dirn > 0 && c.t > T_MAX) || (c.dirn < 0 && c.t < T_MIN)) { c.t = c.dirn > 0 ? T_MIN - Math.random() * 25 : T_MAX + Math.random() * 25; c.vMax = 20 + Math.random() * 7; c.v = c.vMax * 0.8; }
+        if ((c.dirn > 0 && c.t > T_MAX) || (c.dirn < 0 && c.t < T_MIN)) { swapCar(c); c.t = c.dirn > 0 ? T_MIN - Math.random() * 25 : T_MAX + Math.random() * 25; c.vMax = 20 + Math.random() * 7; c.v = c.vMax * 0.8; }
         const p = at(c.t, c.lane), g = c.m.g; g.position.set(p.x, 0.06, p.z); g.rotation.y = carYaw + (c.dirn < 0 ? Math.PI : 0);
         for (const w of c.m.wheels) w.rotation.z -= (c.v * dt) / c.m.R;
         const acc = dt > 0 ? (c.v - c.vPrev) / dt : 0; c.vPrev = c.v;
         const b = c.m.body; b.rotation.z += (Math.max(-0.05, Math.min(0.03, acc * 0.0035)) - b.rotation.z) * Math.min(1, dt * 6); b.position.y = Math.sin(time * 11 + c.ph) * 0.03 * Math.min(1, c.v / 10);
         const braking = acc < -2 ? 0.45 : 0;
-        for (const h of c.heads) (h.material as THREE.SpriteMaterial).opacity = nk * 0.95; for (const tl of c.tails) (tl.material as THREE.SpriteMaterial).opacity = 0.22 + nk * 0.45 + braking;
-        (c.pool.material as THREE.MeshBasicMaterial).opacity = nk * 0.5;
+        const fx = carFx.get(c.m)!; for (const h of fx.heads) (h.material as THREE.SpriteMaterial).opacity = nk * 0.95; for (const tl of fx.tails) (tl.material as THREE.SpriteMaterial).opacity = 0.22 + nk * 0.45 + braking;
+        (fx.pool.material as THREE.MeshBasicMaterial).opacity = nk * 0.5;
       }
     };
 
