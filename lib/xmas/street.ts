@@ -154,11 +154,12 @@ const sideLift = (off: number) => Math.max(sm01(SW0 - 0.5, SW0 + 0.3, off) * (1 
 type Slot = { x: number; z: number; face: number; group: number };
 type Mode = "idle" | "walk" | "turn" | "go" | "wait" | "browse";
 const WSC = 0.5;                                  // size of every Wobbly on the street
-interface RP { x: number; z: number; wait?: boolean; browse?: number; face?: number; uncross?: boolean; spot?: number }
+interface RP { x: number; z: number; wait?: boolean; browse?: number; face?: number; uncross?: boolean; spot?: number; nav?: boolean }
 class Walker {
   w: Wobbly3D; x = 0; z = 0; heading = 0; wantHeading = 0; mode: Mode = "idle"; slot = 0; target = 0;
   clock = 0; until = 0; phase = 0; speed = 0; wave = 0; look = 0; lookT = 0; lookNext = 0; gest = 0; gestNext = 0; mates = 0; trips = 0; lookDir = 1; seed: number;
   route: RP[] = []; cross = false; waitT = 0; clearT = 0; browseT = 0; browseFace = 0; browsing = -1; curSpot = -1; retSlot = -1; commuter = false; regular = false;
+  progP: RP | null = null; progBest = 0; progT = 0; progTry = 0;
   constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(WSC); }
 }
 
@@ -657,7 +658,7 @@ export function startStreet(mount: HTMLElement): () => void {
       wk.w.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m !== sh) { disposables.push(m.geometry); const mm = m.material; (Array.isArray(mm) ? mm : [mm]).forEach((x) => disposables.push(x)); } });
     }
     const baseBodyY = crowd[0].w.body.position.y;
-    const moving = () => crowd.filter((k) => k.mode === "walk" || k.mode === "turn" || k.mode === "go").length;
+    const moving = () => crowd.filter((k) => !k.regular && (k.mode === "walk" || k.mode === "turn" || k.mode === "go")).length;   // the market regulars stroll all day, so they must not use up the allowance that lets the others leave their chat
     const MAX_MOVING = 5;
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     const WALK = 5.6 * CALM;   // world units per second — a slow stroll
@@ -753,6 +754,62 @@ export function startStreet(mount: HTMLElement): () => void {
       else if (k.regular) planNext(k);
       else { k.mode = "idle"; k.clock = 0; k.until = 6; }
     };
+    // ---------------- finding a way round the market: a straight line is fine until a stall row is in the way, then plan a route round it
+    const WR = 1.15, NAVR = 1.45, NC = 1;
+    const nav = (() => {
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      const ext = (x: number, z: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
+      for (const b of stallBoxes) ext(b.x, b.z); for (const o of poles) ext(o.x, o.z); for (const q of shopSpots) ext(q.x, q.z); for (const q of slots) ext(q.x, q.z);
+      x0 -= 40; z0 -= 40; x1 += 40; z1 += 40;
+      const W = Math.ceil((x1 - x0) / NC), Hh = Math.ceil((z1 - z0) / NC), caches = new Map<number, Uint8Array>();
+      const gA = new Float32Array(W * Hh), stA = new Uint32Array(W * Hh), cmA = new Int32Array(W * Hh), clA = new Uint32Array(W * Hh); let gen = 0;
+      const blockedAt = (r: number, px: number, pz: number) => {
+        for (const o of poles) { if (Math.abs(px - o.x) > 5 || Math.abs(pz - o.z) > 5) continue; if (Math.hypot(px - o.x, pz - o.z) < o.r + r) return true; }
+        for (const b of stallBoxes) { const dx = px - b.x, dz = pz - b.z; if (Math.abs(dx) > 18 || Math.abs(dz) > 18) continue; const lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c; if (Math.abs(lx) < b.hx + r && lz > b.z0 - r && lz < b.z1 + r) return true; }
+        const t = (px - X0) * dir.x + (pz - Z0) * dir.z, off = (px - X0) * nrm.x + (pz - Z0) * nrm.z;
+        return off > SW1 - 3.0 && off < RW0 + 2.5 && Math.abs(t - CT) > 3.2;                       // the road is only for the crosswalk
+      };
+      const plan = (ax: number, az: number, bx: number, bz: number, r: number): { x: number; z: number }[] | null => {
+        let cache = caches.get(r); if (!cache) { cache = new Uint8Array(W * Hh); caches.set(r, cache); }
+        const blk = (cx: number, cz: number) => { if (cx < 0 || cz < 0 || cx >= W || cz >= Hh) return true; const i = cz * W + cx; let v = cache![i]; if (!v) { v = blockedAt(r, x0 + (cx + 0.5) * NC, z0 + (cz + 0.5) * NC) ? 2 : 1; cache![i] = v; } return v === 2; };
+        const clear = (p: number, q: number, u: number, v: number, skip: number) => {
+          const d = Math.hypot(u - p, v - q), n = Math.max(1, Math.ceil(d / 0.5));
+          for (let i = 1; i < n; i++) { const f = i / n; if (f * d < skip || (1 - f) * d < skip) continue; if (blockedAt(r, p + (u - p) * f, q + (v - q) * f)) return false; }
+          return true;
+        };
+        if (clear(ax, az, bx, bz, 1.7)) return [];
+        const free = (x: number, z: number): [number, number] | null => {
+          const cx = Math.floor((x - x0) / NC), cz = Math.floor((z - z0) / NC); if (!blk(cx, cz)) return [cx, cz];
+          let best: [number, number] | null = null, bd = 1e9;
+          for (let rad = 1; rad <= 5 && !best; rad++) for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== rad || blk(cx + dx, cz + dz)) continue;
+            const d = Math.hypot(x0 + (cx + dx + 0.5) * NC - x, z0 + (cz + dz + 0.5) * NC - z); if (d < bd) { bd = d; best = [cx + dx, cz + dz]; }
+          }
+          return best;
+        };
+        const sC = free(ax, az), gC = free(bx, bz); if (!sC || !gC) return null;
+        gen++; const hid: number[] = [], hf: number[] = [];
+        const push = (id: number, f: number) => { let i = hid.length; hid.push(id); hf.push(f); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= hf[i]) break; [hid[p], hid[i]] = [hid[i], hid[p]]; [hf[p], hf[i]] = [hf[i], hf[p]]; i = p; } };
+        const pop = () => { const top = hid[0], lid = hid.pop()!, lf = hf.pop()!; if (hid.length) { hid[0] = lid; hf[0] = lf; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < hid.length && hf[a] < hf[m]) m = a; if (b < hid.length && hf[b] < hf[m]) m = b; if (m === i) break; [hid[m], hid[i]] = [hid[i], hid[m]]; [hf[m], hf[i]] = [hf[i], hf[m]]; i = m; } } return top; };
+        const sId = sC[1] * W + sC[0], gId = gC[1] * W + gC[0], hh = (id: number) => { const dx = Math.abs((id % W) - gC[0]), dz = Math.abs(Math.floor(id / W) - gC[1]); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+        gA[sId] = 0; stA[sId] = gen; cmA[sId] = -1; push(sId, hh(sId)); let found = false, guard = 0;
+        while (hid.length && guard++ < 80000) {
+          const id = pop(); if (clA[id] === gen) continue; clA[id] = gen; if (id === gId) { found = true; break; }
+          const cx = id % W, cz = Math.floor(id / W);
+          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dz) continue; const nx = cx + dx, nz = cz + dz; if (blk(nx, nz)) continue; if (dx && dz && (blk(cx + dx, cz) || blk(cx, cz + dz))) continue;
+            const nid = nz * W + nx, ng = gA[id] + (dx && dz ? 1.414 : 1); if (stA[nid] === gen && ng >= gA[nid]) continue;
+            gA[nid] = ng; stA[nid] = gen; cmA[nid] = id; push(nid, ng + hh(nid));
+          }
+        }
+        if (!found) return null;
+        const cells: { x: number; z: number }[] = []; for (let id = gId; id >= 0; id = cmA[id]) cells.push({ x: x0 + ((id % W) + 0.5) * NC, z: z0 + (Math.floor(id / W) + 0.5) * NC }); cells.reverse();
+        const out: { x: number; z: number }[] = []; let anchor = { x: ax, z: az };       // pull the string tight: keep only the corners that matter
+        for (let i = 1; i < cells.length; i++) { if (i === cells.length - 1 || !clear(anchor.x, anchor.z, cells[i + 1].x, cells[i + 1].z, 0)) { out.push(cells[i]); anchor = cells[i]; } }
+        return out;
+      };
+      return { plan };
+    })();
     const routeTick = (k: Walker, dt: number) => {
       const slow = () => { k.speed += (0 - k.speed) * Math.min(1, dt * 3); if (k.speed < 0.05) k.speed = 0; };
       if (k.mode === "browse") {
@@ -769,7 +826,16 @@ export function startStreet(mount: HTMLElement): () => void {
         return;
       }
       const p = k.route[0]; if (!p) { finishRoute(k); return; }
+      const detour = (r: number) => { const wp = nav.plan(k.x, k.z, p.x, p.z, r); if (wp && wp.length) { k.route.unshift(...wp.map((q) => ({ x: q.x, z: q.z, nav: true }))); return true; } return false; };
+      if (!p.nav && !k.cross) { p.nav = true; if (detour(NAVR)) return; }
       const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz), stopHere = p.wait || p.browse !== undefined || k.route.length === 1;
+      if (k.progP !== p) { k.progP = p; k.progBest = d; k.progT = 0; k.progTry = 0; }
+      else if (d < k.progBest - 0.4) { k.progBest = d; k.progT = 0; }
+      else if ((k.progT += dt) > 6) {                                      // walking on the spot: try a tighter way round, and if that fails hop to the point so nobody is ever stuck
+        k.progT = 0; k.progTry++;
+        if (k.progTry === 1 && !k.cross && detour(WR + 0.12)) return;
+        if (stopHere) { k.x = p.x; k.z = p.z; } else { if (p.uncross) k.cross = false; k.route.shift(); return; }
+      }
       k.wantHeading = Math.atan2(dx, dz);
       if (d < (stopHere ? 0.3 : 0.9)) {
         k.route.shift(); if (p.uncross) k.cross = false;
@@ -789,7 +855,6 @@ export function startStreet(mount: HTMLElement): () => void {
       const v = vendBy.get(sp.si); if (v) v.cust = k; k.w.root.position.set(k.x, 0, k.z);
     });
     // keep Wobblys out of sign poles, lamp posts and stalls: anything that ends up inside one is pushed out and slides on around it, the way it was heading
-    const WR = 1.15;
     const avoid = (k: Walker, dt: number) => {
       let hit = false, nx = 0, nz = 0;
       for (const o of poles) {
