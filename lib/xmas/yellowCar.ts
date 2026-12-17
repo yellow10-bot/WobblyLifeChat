@@ -35,6 +35,12 @@ export function buildYellowHatch(): Car {
   };
   const gBody = part((s) => s !== GLASS && s !== HEAD && s !== TAIL, true), gGlass = part((s) => s === GLASS, false), gLights = part((s) => s === HEAD || s === TAIL, false);
 
+  // the rear window pane sticks out over the pillar and the roof edge at its top corner (a translucent slanted patch over the yellow paint): sink it into the opening, along the slope of the window
+  { const pa = gGlass.getAttribute("position") as THREE.BufferAttribute; for (let i = 0; i + 2 < pa.count; i += 3) { if ((pa.getX(i) + pa.getX(i + 1) + pa.getX(i + 2)) / 3 > -4.4) continue;
+    const e1 = [pa.getX(i + 1) - pa.getX(i), pa.getY(i + 1) - pa.getY(i), pa.getZ(i + 1) - pa.getZ(i)], e2 = [pa.getX(i + 2) - pa.getX(i), pa.getY(i + 2) - pa.getY(i), pa.getZ(i + 2) - pa.getZ(i)];
+    const nz = e1[0] * e2[1] - e1[1] * e2[0], nl = Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], nz) || 1;
+    if (Math.abs(nz) / nl > 0.3) { for (let j = 1; j < 3; j++) pa.setXYZ(i + j, pa.getX(i), pa.getY(i), pa.getZ(i)); continue; }   // the thin side lip of the pane goes (it only showed as a stray line over the roof)
+    for (let j = 0; j < 3; j++) { pa.setX(i + j, pa.getX(i + j) + 0.2); pa.setY(i + j, pa.getY(i + j) - 0.21); } } pa.needsUpdate = true; }
   const mBody = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 45, specular: 0x555a62 });
   // real transparency: the seats behind the glass stay visible; flat shading keeps each flat pane one steady tone instead of a crinkled sun-glare
   const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.3, depthWrite: false, shininess: 60, specular: 0x6688aa });
@@ -53,7 +59,7 @@ export function buildYellowHatch(): Car {
   const gFloor = mergeGeometries([box(8.4, 0.1, 5.8, -1.6, 0.9, 0), box(5.0, 0.1, 4.4, -3.4, 0.9, 0)].map((q) => { const n = q.toNonIndexed(); n.deleteAttribute("uv"); return n; }), false)!;
   const mSeat = new THREE.MeshPhongMaterial({ color: "#454a55", flatShading: true, shininess: 12, specular: 0x222222 }), mFloor = new THREE.MeshPhongMaterial({ color: "#26282e", flatShading: true, shininess: 5 });
   const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
-  body.add(new THREE.Mesh(gBody, mBody), new THREE.Mesh(gBody, mLining), new THREE.Mesh(gGlass, mGlass), new THREE.Mesh(gLights, mLight), new THREE.Mesh(gSeats, mSeat), new THREE.Mesh(gFloor, mFloor));
+  body.add(new THREE.Mesh(gBody, mBody), new THREE.Mesh(gBody, mLining), new THREE.Mesh(gGlass, mLining), new THREE.Mesh(gGlass, mGlass), new THREE.Mesh(gLights, mLight), new THREE.Mesh(gSeats, mSeat), new THREE.Mesh(gFloor, mFloor));
 
   // ---- wheels: black tyre, grey hub, dark cap (same recipe as the other cars) so they can spin on their own
   const disc = (r: number, h: number, hex: string, seg: number) => {

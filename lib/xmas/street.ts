@@ -678,7 +678,8 @@ export function startStreet(mount: HTMLElement): () => void {
     const dress = (m: Car) => {
       const inUse = new Set([...vehs.filter((o) => o.m !== m).map((o) => paintOf.get(o.m)), paintOf.get(m)]);
       const opts = CAR_COLOURS.filter((h) => !inUse.has(h)), hex = opts[Math.floor(Math.random() * opts.length)] ?? CAR_COLOURS[0];
-      paintOf.set(m, hex); m.recolor?.(hex); bank.swap(m);
+      if (m.recolor) { paintOf.set(m, hex); m.recolor(hex); }
+      bank.swap(m);
     };
     {
       for (let k = 0; k < CAR_KINDS; k++) {       // every model is built once; the traffic picks from this pool and swaps cars as they come round again

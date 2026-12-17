@@ -92,7 +92,7 @@ export function buildModelCar(cfg: ModelCfg): Car {
   const gTubs = tubGeos.length || plateGeos.length ? mergeGeometries([...tubGeos, ...plateGeos], false)! : null;
   const mBodyMesh = new THREE.Mesh(gBody, mBody), mLiningMesh = new THREE.Mesh(gBody, mLining), mGlassMesh = new THREE.Mesh(gGlass, mGlass);
   mGlassMesh.renderOrder = 2;
-  body.add(mBodyMesh, mLiningMesh, mGlassMesh, new THREE.Mesh(gLamps, mLight), new THREE.Mesh(gSeats, mSeat), new THREE.Mesh(gFloor, mFloor));
+  body.add(mBodyMesh, mLiningMesh, new THREE.Mesh(gGlass, mLining), mGlassMesh, new THREE.Mesh(gLamps, mLight), new THREE.Mesh(gSeats, mSeat), new THREE.Mesh(gFloor, mFloor));
   if (gTubs) body.add(new THREE.Mesh(gTubs, mBody));
 
   // ---- wheels: black tyre, light hub, dark cap, so they can spin on their own

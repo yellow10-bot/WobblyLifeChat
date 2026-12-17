@@ -29,15 +29,14 @@ const DRIVERS: Record<number, DriverSpec> = {
   4: { x: 2.95, z: 1.38, sill: 3.89, s: 0.32, wx: 4.24, wy: 3.33, outfit: 6 },
 };
 // the body-paint colours of each model (its main colour first, then the lighter and darker shades of it). Everything else stays as it is.
-const PAINT: Record<number, string[]> = {
+const PAINT: Record<number, string[] | undefined> = {
   0: ["#bf4cd6", "#9b76b4", "#5a2468"],
   1: ["#f2b92e", "#dca72a"],
   2: ["#7a0f0c", "#5a2420"],
   3: ["#79dfd0", "#6daca7", "#5d7d7f", "#313f40"],
-  4: ["#e3e5e8"],
 };
 /** the colours the traffic picks from: a mix of bright, plain and dark car paints */
-export const CAR_COLOURS = ["#d6322e", "#2f6fd6", "#2c9a5a", "#f2b92e", "#ff8a2a", "#7a3cd8", "#e85aa6", "#1fb5a6", "#e3e5e8", "#2a2d35", "#98a1ab", "#8a1f3d", "#6fa8e0", "#a9d24a"];
+export const CAR_COLOURS = ["#d6322e", "#2f6fd6", "#2c9a5a", "#f2b92e", "#ff8a2a", "#7a3cd8", "#1fb5a6", "#e3e5e8", "#2a2d35", "#98a1ab", "#8a1f3d", "#6fa8e0", "#a9d24a"];
 
 /** finds every vertex in the car's body meshes that has one of the paint colours and lets `recolor` swap them in place */
 function makePaintable(car: Car, hexes: string[]) {
@@ -61,7 +60,9 @@ function makePaintable(car: Car, hexes: string[]) {
 
 export function buildCar(kind: number): Car {
   const car = [buildPinkConvertible, buildYellowHatch, buildWagonTruck, buildTealCar, buildWhitePickup][kind % CAR_KINDS]();
-  addDriver(car, DRIVERS[kind % CAR_KINDS]);
-  makePaintable(car, PAINT[kind % CAR_KINDS]);
+  const spec = { ...DRIVERS[kind % CAR_KINDS] };
+  if (kind % CAR_KINDS !== 0) { car.body.updateMatrixWorld(true); spec.roof = new THREE.Box3().setFromObject(car.body).max.y - (car.lift ?? 0); }   // everything but the convertible has a roof (measured before the driver is added; the driver is placed in the body's own frame)
+  addDriver(car, spec);
+  if (kind % CAR_KINDS !== 4) makePaintable(car, PAINT[kind % CAR_KINDS]!);   // the big white pickup stays white
   return car;
 }
