@@ -16,7 +16,7 @@ export interface Car {
   heads: THREE.Vector3[]; tails: THREE.Vector3[]; dispose: () => void;
   lift?: number;                            // how far the body sits above the ground line (cars with bigger wheels ride higher)
   recolor?: (hex: string) => void;          // repaint the bodywork; glass, tyres, lights and trim keep their colours
-  driver?: Wobbly3D; seat?: (w: Wobbly3D) => void;   // whoever is at the wheel, and a way to put somebody else there
+  driver?: Wobbly3D; seat?: (w: Wobbly3D) => void; fits?: (outfit: number) => boolean;   // whoever is at the wheel, a way to put somebody else there, and whether an outfit's hat fits under the roof
 }
 export const CAR_KINDS = 5;   // 0 pink convertible, 1 yellow hatchback, 2 red pickup, 3 teal sedan, 4 white pickup
 
