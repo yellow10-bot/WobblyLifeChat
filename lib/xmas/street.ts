@@ -1110,7 +1110,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const hp = (x: number, y: number, z: number, o = new THREE.Vector3()) => o.set(x, y, z).applyMatrix4(hgC.matrixWorld);
     const roofY = (z: number) => H_ + 9.55 - 8.1 * Math.min(1, Math.abs(z) / 10.3) + 0.35;
     const headingTo = (ax: number, az: number) => { const d = hax.clone().multiplyScalar(ax).addScaledVector(haz, az); return Math.atan2(d.x, d.z); };
-    const SS = 0.8, SL = 3.35, AS = 0.85, MS = 0.75;   // Santa's size, half his length, the ambulance's and the medics' sizes
+    const SS = WSC, SL = 2.1, AS = 0.85, MS = 0.75;   // Santa's size, half his length, the ambulance's and the medics' sizes
     const lerp = THREE.MathUtils.lerp, wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     // where Santa lands on the road, and the street coordinates (t along, off across) of that spot
     const LAND = hp(CHX > 0 ? 26 : -26, 2.1, 35), tS = (LAND.x - X0) * dir.x + (LAND.z - Z0) * dir.z, offS = (LAND.x - X0) * nrm.x + (LAND.z - Z0) * nrm.z, offM = offS + SL;
@@ -1158,7 +1158,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const aim = (a: Wobbly3D, dx: number, dz: number) => { a.root.rotation.y = Math.atan2(dx, dz); };
     const stride = (a: Wobbly3D, ph: number, k = 1) => { a.legs[0].rotation.x = Math.sin(ph) * 0.7 * k; a.legs[1].rotation.x = -Math.sin(ph) * 0.7 * k; a.arms[0].rotation.x = -Math.sin(ph) * 0.5 * k; a.arms[1].rotation.x = Math.sin(ph) * 0.5 * k; a.arms[0].rotation.z = 0.3; a.arms[1].rotation.z = -0.3; };
     const tickCode = (t: number, m: number) => {
-      codeWas = true; camBlend.k = sm01(0, 1, (m - T_HIT - 0.2) / 3.5) * (1 - sm01(0, 1, (m - (STOP + 17.4)) / 3.5)); sleigh.scale.setScalar(2.6); santa.root.rotation.order = "YXZ";
+      codeWas = true; camBlend.k = 0;   // the camera stays where it is sleigh.scale.setScalar(2.6); santa.root.rotation.order = "YXZ";
       // ---- the sleigh: glides in, hovers while Santa slips out, then leaves
       sleigh.visible = m < 18;
       if (sleigh.visible) {
@@ -1223,7 +1223,7 @@ export function startStreet(mount: HTMLElement): () => void {
           santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -2.8; a.rotation.x = 0; }); santa.legs.forEach((l) => (l.rotation.x = 0));
         } else if (m < T_TIP) {                                            // stops at the top and shakes his arms about
           const k = (m - 26.2) / (T_TIP - 26.2);
-          S.scale.setScalar(1.3); S.position.copy(top); S.rotation.set(-0.1 * k, hc, Math.sin(t * 5) * (0.05 + 0.16 * k));
+          S.scale.setScalar(SS); S.position.copy(top); S.rotation.set(-0.1 * k, hc, Math.sin(t * 5) * (0.05 + 0.16 * k));
           santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (-2.5 + Math.sin(t * 13 + i * 3.1) * 0.55); a.rotation.x = Math.sin(t * 9 + i * 2) * 0.35; }); santa.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 7 + i * 3) * 0.12 * (1 + k * 2)));
         } else {                                                           // the fall: backward off the roof, down onto the road
           const u = (m - T_TIP) / 2.2, hu = u ** 1.4;

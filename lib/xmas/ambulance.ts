@@ -71,9 +71,9 @@ export function buildAmbulance(glow: THREE.Texture) {
   dispose.push(lg, redM, blueM, bar.geometry, bar.material as THREE.Material);
   // the code: small, grey, like a unit number
   const cv = document.createElement("canvas"); cv.width = 512; cv.height = 128; const c2 = cv.getContext("2d")!;
-  c2.textAlign = "center"; c2.textBaseline = "middle"; c2.fillStyle = "#8a93a4"; c2.font = "bold 54px monospace"; c2.fillText(CODE_SHOWN, 256, 66);
+  c2.textAlign = "center"; c2.textBaseline = "middle"; c2.fillStyle = "#7d8798"; c2.font = "bold 54px monospace"; c2.fillText(CODE_SHOWN, 256, 66);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const tm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }), tg = new THREE.PlaneGeometry(5.6, 1.4);
+  const tm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }), tg = new THREE.PlaneGeometry(8.4, 2.1);
   for (const s of [-1, 1]) { const p = new THREE.Mesh(tg, tm); p.position.set(-4.6, 3.55, s * 4.06); if (s < 0) p.rotation.y = Math.PI; g.add(p); }
   dispose.push(tex, tm, tg);
   /** flash the lights: on = 0..1 strength */
