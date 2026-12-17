@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Wobbly3D, WINTER, SANTA } from "./wobbly3d";
-import { SECRET_CODE, codeSeason } from "./secret";
+import { codeSeason } from "./secret";
+import { buildAmbulance } from "./ambulance";
 import { buildCar, CAR_KINDS, CAR_COLOURS, type Car } from "./cars";
 import { DriverBank } from "./driver";
 
@@ -673,6 +674,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const carYaw = Math.atan2(-dir.z, dir.x), T_MIN = -90, T_MAX = 330;
     interface Fx { heads: THREE.Sprite[]; tails: THREE.Sprite[]; pool: THREE.Mesh }
     interface Veh { m: Car; t: number; v: number; vPrev: number; dirn: 1 | -1; lane: number; vMax: number; ph: number }
+    const codeHalt = { on: false, t: 0 };
     const vehs: Veh[] = [], carFx = new Map<Car, Fx>(), pool: Car[] = [];
     const bank = new DriverBank(), paintOf = new Map<Car, string>(); disposables.push({ dispose: () => bank.dispose() } as unknown as THREE.Material);
     /** a car going out on the road gets a different driver and a different paint colour from the ones on the road now (and from its own last time) */
@@ -707,8 +709,9 @@ export function startStreet(mount: HTMLElement): () => void {
       for (const c of vehs) {
         let target = c.vMax;
         for (const o of vehs) { if (o === c || o.dirn !== c.dirn) continue; const gap = (o.t - c.t) * c.dirn - (o.m.L + c.m.L) / 2; if (gap > -2 && gap < 36) target = Math.min(target, Math.max(0, (gap - 9) * 1.3)); }
+        if (codeHalt.on) { const dS = (codeHalt.t - 14 * c.dirn - c.t) * c.dirn - c.m.L / 2; if (dS > -3) target = Math.min(target, Math.max(0, dS - 1.5) * 1.6); }
         if (pedOn) { const dStop = (CT - c.t) * c.dirn - c.m.L / 2 - 6; if (dStop > -3 && dStop < 55) target = Math.min(target, Math.max(0, dStop - 1.5) * 1.1); }
-        c.v += Math.max(-18 * dt, Math.min(6 * dt, target - c.v)); if (c.v < 0.05 && target === 0) c.v = 0;
+        c.v += Math.max((codeHalt.on ? -40 : -18) * dt, Math.min(6 * dt, target - c.v)); if (c.v < 0.05 && target === 0) c.v = 0;
         c.t += c.dirn * c.v * dt;
         if ((c.dirn > 0 && c.t > T_MAX) || (c.dirn < 0 && c.t < T_MIN)) { swapCar(c); c.t = c.dirn > 0 ? T_MIN - Math.random() * 25 : T_MAX + Math.random() * 25; c.vMax = 20 + Math.random() * 7; c.v = c.vMax * 0.8; }
         const p = at(c.t, c.lane), g = c.m.g; g.position.set(p.x, 0.06, p.z); g.rotation.y = carYaw + (c.dirn < 0 ? Math.PI : 0);
@@ -981,6 +984,7 @@ export function startStreet(mount: HTMLElement): () => void {
 
     // ---------------- camera
     const camera = new THREE.PerspectiveCamera(58, 1, 1, 9000);
+    const camBlend = { k: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50 };   // a push-in for the rescue scene
     const rig = { off: 62, fov: 58, y: 21, lt: 150, ly: 12, lo: 20 };
     const resize = () => {
       const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight;
@@ -992,10 +996,14 @@ export function startStreet(mount: HTMLElement): () => void {
     resize();
     window.addEventListener("resize", resize); cleanup.push(() => window.removeEventListener("resize", resize));
     const place = (t: number) => {
-      void t;                                   // the camera stays put: no drifting and no following the mouse
+      void t;                                   // the camera stays put: no drifting and no following the mouse (except for the push-in during the rescue scene)
       const p = at(-2, rig.off);
       camera.position.set(p.x, rig.y, p.z);
-      const lk = at(rig.lt, rig.lo); camera.lookAt(lk.x, rig.ly, lk.z); camera.updateMatrixWorld();
+      const lk = at(rig.lt, rig.lo), look = new THREE.Vector3(lk.x, rig.ly, lk.z);
+      let f = rig.fov;
+      if (camBlend.k > 0) { camera.position.lerp(camBlend.pos, camBlend.k); look.lerp(camBlend.look, camBlend.k); f = THREE.MathUtils.lerp(rig.fov, camBlend.fov, camBlend.k); }
+      if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
+      camera.lookAt(look); camera.updateMatrixWorld();
     };
 
     // ---------------- environment (follows the real clock)
@@ -1091,8 +1099,10 @@ export function startStreet(mount: HTMLElement): () => void {
       santa.arms[1].rotation.z = -2.7 + Math.sin(t * 6) * 0.35; santa.arms[1].rotation.x = 0; santa.arms[0].rotation.x = -0.9; santa.arms[0].rotation.z = 0.1; santa.head.rotation.y = Math.sin(t * 1.3) * 0.4;
     };
 
-    // ---------------- the secret-code visit (Dec 20-30): Santa slips out of the sleigh, tumbles onto a roof, hops down the chimney, and the code shows on the sleigh
-    const CODE_OFFSET = 14, CODE_PERIOD = 130, CODE_DUR = 46, CH = 2, CHX = CH % 2 === 0 ? -9 : 9, CHZ = 2.2, FLUE = H_ + 16.5, LX = CHX > 0 ? CHX - 15 : CHX + 15, LZ = 5.5, XS = 4;
+    // ---------------- the secret-code visit (Dec 20-30): Santa tumbles onto a roof with a bag, hops down the chimney, climbs out, waves, falls onto the street,
+    // an ambulance drifts in, the crew loads him, and the code is on the parked ambulance
+    const CODE_OFFSET = 14, CODE_PERIOD = 150, CODE_DUR = 74, CH = 2, CHX = CH % 2 === 0 ? -9 : 9, CHZ = 2.2, FLUE = H_ + 16.5, LX = CHX > 0 ? CHX - 15 : CHX + 15, LZ = 5.5, XS = 4;
+    const T_TIP = 29, T_HIT = 31.2, T_SIT = 34, T_AMB = 37.5, VA = 75, D0 = 71, DB = 1.9, STOP = T_AMB + (330 - D0) / VA + DB;
     const codeOn = () => !!window.__xmasCodeTest || codeSeason();
     const codeM = (t: number) => { if (!codeOn() || t < CODE_OFFSET) return -1; const m = (t - CODE_OFFSET) % CODE_PERIOD; return m < CODE_DUR ? m : -1; };
     const hgC = sc.children.find((o) => o.userData.house === CH)!; hgC.updateMatrixWorld(true);
@@ -1100,53 +1110,81 @@ export function startStreet(mount: HTMLElement): () => void {
     const hp = (x: number, y: number, z: number, o = new THREE.Vector3()) => o.set(x, y, z).applyMatrix4(hgC.matrixWorld);
     const roofY = (z: number) => H_ + 9.55 - 8.1 * Math.min(1, Math.abs(z) / 10.3) + 0.35;
     const headingTo = (ax: number, az: number) => { const d = hax.clone().multiplyScalar(ax).addScaledVector(haz, az); return Math.atan2(d.x, d.z); };
-    const signTex = (() => {
-      const c = document.createElement("canvas"); c.width = 1024; c.height = 320; const g2 = c.getContext("2d")!;
-      g2.fillStyle = "#8a2630"; g2.beginPath(); g2.roundRect(0, 0, 1024, 320, 44); g2.fill();
-      g2.fillStyle = "#fff4d6"; g2.beginPath(); g2.roundRect(16, 16, 992, 288, 32); g2.fill();
-      g2.strokeStyle = "#e3b23c"; g2.lineWidth = 6; g2.beginPath(); g2.roundRect(34, 34, 956, 252, 22); g2.stroke();
-      g2.textAlign = "center"; g2.textBaseline = "middle"; g2.fillStyle = "#8a2630"; g2.font = "bold 50px sans-serif"; g2.fillText("SECRET CODE", 512, 82);
-      let fs2 = 170; g2.font = `bold ${fs2}px monospace`; while (g2.measureText(SECRET_CODE).width > 900 && fs2 > 40) { fs2 -= 6; g2.font = `bold ${fs2}px monospace`; }
-      g2.fillStyle = "#1f5e3a"; g2.fillText(SECRET_CODE, 512, 200);
-      const t2 = new THREE.CanvasTexture(c); t2.colorSpace = THREE.SRGBColorSpace; t2.anisotropy = 4; return t2;
-    })();
-    const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
-    const signGeo = new THREE.PlaneGeometry(11.5, 3.6);
-    disposables.push(signTex, signMat, signGeo);
-    for (const sd of [1, -1]) { const sg = new THREE.Mesh(signGeo, signMat); sg.position.set(0.4, 2.9, 1.9 * sd); if (sd < 0) sg.rotation.y = Math.PI; sg.visible = true; flyer.add(sg); }
-    let codeWas = false, santaFree = false, popT = 0; const fs = new THREE.Vector3(), L0 = new THREE.Vector3(), SPT = new THREE.Vector3(), FL = new THREE.Vector3(), tmpV = new THREE.Vector3();
-    const freeSanta = () => { if (santaFree) return; santaFree = true; santa.root.getWorldPosition(fs); sc.add(santa.root); santa.root.position.copy(fs); santa.root.scale.setScalar(1.3); santa.root.visible = true; santa.legs.forEach((l) => l.rotation.set(0, 0, 0)); };
-    const seatSanta = () => { if (!santaFree) return; santaFree = false; flyer.add(santa.root); santa.root.scale.setScalar(0.5); santa.root.rotation.set(0, Math.PI / 2, 0); santa.root.position.set(0.3, 1.5, 0); santa.root.visible = true; santa.legs.forEach((l) => (l.rotation.set(-1.45, 0, 0))); };
-    const endCode = () => { codeWas = false; seatSanta(); sleigh.scale.setScalar(2.3); signMat.opacity = 0; sleigh.visible = false; };
-    const lerp = THREE.MathUtils.lerp;
+    const SS = 1.05, SL = 4.4, AS = 0.85, MS = 0.75;   // Santa's size, half his length, the ambulance's and the medics' sizes
+    const lerp = THREE.MathUtils.lerp, wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    // where Santa lands on the road, and the street coordinates (t along, off across) of that spot
+    const LAND = hp(CHX > 0 ? 26 : -26, 2.1, 35), tS = (LAND.x - X0) * dir.x + (LAND.z - Z0) * dir.z, offS = (LAND.x - X0) * nrm.x + (LAND.z - Z0) * nrm.z, offM = offS + SL;
+    const tEnd = tS + 25, offEnd = 44, tDoor = tEnd - 8.5 * AS;
+    const sPos = (t: number, off: number, y = 0, o = new THREE.Vector3()) => { const p = at(t, off); return o.set(p.x, y, p.z); };
+    codeHalt.t = tS;
+    sPos(tS + 14, 60, 21, camBlend.pos); sPos(tS + 12, 40, 3, camBlend.look); camBlend.fov = 58;
+    // Santa's brown bag (on his back)
+    const bag = new THREE.Group();
+    { const bm = new THREE.MeshLambertMaterial({ color: 0x8a5a2e }), bt = new THREE.MeshLambertMaterial({ color: 0x5a3a1c });
+      const b1 = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12).scale(1.9, 2.4, 1.6), bm), b2 = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8).scale(0.9, 0.7, 0.8), bm); b2.position.y = 2.7;
+      const b3 = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.22, 8, 16).rotateX(Math.PI / 2), bt); b3.position.y = 2.1;
+      bag.add(b1, b2, b3); bag.position.set(0, 5.2, -2.3); bag.rotation.x = 0.25; bag.visible = false; disposables.push(bm, bt, b1.geometry, b2.geometry, b3.geometry); }
+    santa.root.add(bag);
+    // the cracked road
+    const crack = new THREE.Group();
+    { const mat = new THREE.MeshBasicMaterial({ color: 0x14171e, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const pos: number[] = []; let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+      const seg = (x0: number, z0: number, x1: number, z1: number, w: number) => { const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nx = -dz / l * w / 2, nz = dx / l * w / 2; pos.push(x0 - nx, 0, z0 - nz, x0 + nx, 0, z0 + nz, x1 + nx * 0.6, 0, z1 + nz * 0.6, x0 - nx, 0, z0 - nz, x1 + nx * 0.6, 0, z1 + nz * 0.6, x1 - nx * 0.6, 0, z1 - nz * 0.6); };
+      const branch = (x: number, z: number, a: number, len: number, w: number, depth: number) => {
+        let cx = x, cz = z, ca = a; const n = 4 + Math.floor(rr() * 2), sl = len / n;
+        for (let i = 0; i < n; i++) { ca += (rr() - 0.5) * 0.9; const nx = cx + Math.cos(ca) * sl, nz = cz + Math.sin(ca) * sl; seg(cx, cz, nx, nz, w * (1 - i / (n + 1))); cx = nx; cz = nz; if (depth > 0 && rr() < 0.45) branch(cx, cz, ca + (rr() < 0.5 ? 1 : -1) * (0.6 + rr() * 0.6), len * 0.45, w * 0.6, depth - 1); }
+      };
+      for (let k = 0; k < 11; k++) branch(0, 0, (k / 11) * Math.PI * 2 + rr() * 0.4, 7 + rr() * 9, 0.95, 1);
+      const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      const cm = new THREE.Mesh(cg, mat); cm.rotation.y = 0; crack.add(cm);
+      const pit = new THREE.Mesh(new THREE.CircleGeometry(4.0, 20).rotateX(-Math.PI / 2).scale(1, 1, 1.5), mat); pit.position.y = 0.01; crack.add(pit);
+      crack.visible = false; crack.userData.mat = mat; sc.add(crack); disposables.push(mat, cg, pit.geometry); }
+    // dust and tyre smoke
+    const dustPool: { s: THREE.Sprite; born: number; vx: number; vz: number; x: number; y: number; z: number; size: number }[] = []; let dustI = 0;
+    for (let i = 0; i < 36; i++) { const mt = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0xdde3ee }); const s = new THREE.Sprite(mt); s.visible = false; sc.add(s); disposables.push(mt); dustPool.push({ s, born: -99, vx: 0, vz: 0, x: 0, y: 0, z: 0, size: 3 }); }
+    const puff = (p: THREE.Vector3, t: number, vx: number, vz: number, size = 4) => { const d = dustPool[dustI++ % dustPool.length]; d.born = t; d.x = p.x; d.y = p.y; d.z = p.z; d.vx = vx; d.vz = vz; d.size = size; d.s.visible = true; };
+    const tickDust = (t: number) => { for (const d of dustPool) { const a = t - d.born; if (a < 0 || a > 1.6) { d.s.visible = false; continue; } const u = a / 1.6; d.s.position.set(d.x + d.vx * a, d.y + 1.2 + u * 3, d.z + d.vz * a); const sz = d.size * (0.6 + u * 1.6); d.s.scale.set(sz, sz, 1); (d.s.material as THREE.SpriteMaterial).opacity = 0.7 * (1 - u) ** 1.5; } };
+    // the ambulance and its crew
+    const amb = buildAmbulance(glowTex); amb.g.scale.setScalar(AS); amb.g.visible = false; sc.add(amb.g); disposables.push({ dispose: amb.dispose } as unknown as THREE.Material);
+    const medics = [
+      new Wobbly3D({ id: "medic1", name: "Medic", skin: "yellow", coat: { kind: "puffer", color: "#f4f6f9" }, pants: "#2b3445", boots: "#1d1d22", mittens: "#d6322e", hat: { kind: "beanie", color: "#d6322e", stripe: "#f4f6f9", pom: "#d6322e" } }),
+      new Wobbly3D({ id: "medic2", name: "Medic", skin: "yellow", coat: { kind: "parka", color: "#2d9c6b" }, trim: "#f4f6fa", belt: "#e3b23c", pants: "#2b3445", boots: "#1d1d22", mittens: "#f4f6fa", hat: { kind: "earmuffs", color: "#2d9c6b" } }),
+    ];
+    for (const md of medics) { md.root.scale.setScalar(MS); md.root.visible = false; sc.add(md.root); md.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { disposables.push(m.geometry); const mm = m.material; (Array.isArray(mm) ? mm : [mm]).forEach((x) => disposables.push(x)); } }); }
+    let codeWas = false, santaFree = false, popT = 0, ambSpawned = false, lastDust = 0; const fs = new THREE.Vector3(), L0 = new THREE.Vector3(), SPT = new THREE.Vector3(), FL = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3();
+    const freeSanta = () => { if (santaFree) return; santaFree = true; santa.root.getWorldPosition(fs); sc.add(santa.root); santa.root.position.copy(fs); santa.root.scale.setScalar(SS); santa.root.visible = true; santa.legs.forEach((l) => l.rotation.set(0, 0, 0)); bag.visible = true; };
+    const seatSanta = () => { santaFree = false; flyer.add(santa.root); santa.root.scale.setScalar(0.5); santa.root.rotation.set(0, Math.PI / 2, 0); santa.root.position.set(0.3, 1.5, 0); santa.root.visible = true; santa.body.rotation.set(0, 0, 0); santa.legs.forEach((l) => (l.rotation.set(-1.45, 0, 0))); bag.visible = false; };
+    const endCode = () => { codeWas = false; camBlend.k = 0; seatSanta(); sleigh.scale.setScalar(2.3); sleigh.visible = false; amb.g.visible = false; crack.visible = false; codeHalt.on = false; ambSpawned = false; medics.forEach((md) => (md.root.visible = false)); amb.openDoors(0); for (const d of dustPool) d.s.visible = false; };
+    const aim = (a: Wobbly3D, dx: number, dz: number) => { a.root.rotation.y = Math.atan2(dx, dz); };
+    const stride = (a: Wobbly3D, ph: number, k = 1) => { a.legs[0].rotation.x = Math.sin(ph) * 0.7 * k; a.legs[1].rotation.x = -Math.sin(ph) * 0.7 * k; a.arms[0].rotation.x = -Math.sin(ph) * 0.5 * k; a.arms[1].rotation.x = Math.sin(ph) * 0.5 * k; a.arms[0].rotation.z = 0.3; a.arms[1].rotation.z = -0.3; };
     const tickCode = (t: number, m: number) => {
-      codeWas = true; sleigh.visible = true; sleigh.scale.setScalar(2.6);
-      // the sleigh glides in from the right, hovers over the house, and leaves to the left
-      let lx = XS, ly = 46 + Math.sin(t * 1.3) * 1.2, lz = -8, noseUp = 0;
-      if (m < 6) { const u = 1 - (1 - m / 6) ** 3; lx = XS + 150 * (1 - u); ly = 46 + 17 * (1 - u); lz = -8 + 24 * (1 - u); }
-      else if (m > 38) { const u = (m - 38) / 8; lx = XS - u * u * 240; ly = 46 + u * u * 22; noseUp = u * 0.25; }
-      hp(lx, ly, lz, sleigh.position);
-      sleigh.rotation.y = -Math.atan2(-hax.z, -hax.x); sleigh.rotation.z = Math.sin(t * 1.6) * 0.04 + noseUp; sleigh.rotation.x = Math.sin(t * 1.1) * 0.05;
-      const fast = m < 6 || m > 38;
-      deer.forEach((d, i) => {
-        const ph = t * (fast ? 9 : 3.4) + i * 0.9;
-        d.body.position.y = Math.sin(ph * 2) * 0.22; d.body.rotation.z = Math.sin(ph) * 0.05; d.head.rotation.y = 0; d.head.rotation.z = Math.sin(ph - 1) * 0.14;
-        d.hips.forEach((h, k) => { const p = ph + (k < 2 ? 0 : Math.PI) + (k % 2 ? 0.55 : 0); h.rotation.z = Math.sin(p) * (fast ? 0.8 : 0.35); d.knees[k].rotation.z = -Math.max(0, Math.sin(p + 0.5)) * (fast ? 1.0 : 0.5); });
-      });
-      flyer.position.y = Math.sin(t * 3) * 0.3;
+      codeWas = true; camBlend.k = sm01(0, 1, (m - T_HIT - 0.2) / 3.5) * (1 - sm01(0, 1, (m - (STOP + 17.4)) / 3.5)); sleigh.scale.setScalar(2.6); santa.root.rotation.order = "YXZ";
+      // ---- the sleigh: glides in, hovers while Santa slips out, then leaves
+      sleigh.visible = m < 18;
+      if (sleigh.visible) {
+        let lx = XS, ly = 46 + Math.sin(t * 1.3) * 1.2, lz = -8, noseUp = 0;
+        if (m < 6) { const u = 1 - (1 - m / 6) ** 3; lx = XS + 150 * (1 - u); ly = 46 + 17 * (1 - u); lz = -8 + 24 * (1 - u); }
+        else if (m > 10.5) { const u = (m - 10.5) / 7.5; lx = XS - u * u * 240; ly = 46 + u * u * 22; noseUp = u * 0.25; }
+        hp(lx, ly, lz, sleigh.position);
+        sleigh.rotation.y = -Math.atan2(-hax.z, -hax.x); sleigh.rotation.z = Math.sin(t * 1.6) * 0.04 + noseUp; sleigh.rotation.x = Math.sin(t * 1.1) * 0.05;
+        const fast = m < 6 || m > 10.5;
+        deer.forEach((d, i) => {
+          const ph = t * (fast ? 9 : 3.4) + i * 0.9;
+          d.body.position.y = Math.sin(ph * 2) * 0.22; d.body.rotation.z = Math.sin(ph) * 0.05; d.head.rotation.y = 0; d.head.rotation.z = Math.sin(ph - 1) * 0.14;
+          d.hips.forEach((h, k) => { const p = ph + (k < 2 ? 0 : Math.PI) + (k % 2 ? 0.55 : 0); h.rotation.z = Math.sin(p) * (fast ? 0.8 : 0.35); d.knees[k].rotation.z = -Math.max(0, Math.sin(p + 0.5)) * (fast ? 1.0 : 0.5); });
+        });
+        flyer.position.y = Math.sin(t * 3) * 0.3;
+      }
       const S = santa.root;
-      if (m < 8 || m >= 21.5) {                                       // sitting in the sleigh (waving, then startled just before he slips)
-        if (m >= 21.5) seatSanta();
-        const pop = m >= 21.5 ? Math.min(1, (m - 21.5) / 0.5) : 1; S.scale.setScalar(0.5 * (0.2 + 0.8 * (1 - (1 - pop) ** 3)));
+      hp(LX, roofY(LZ), LZ, L0); hp(CHX, roofY(7.4), 7.4, SPT); hp(CHX, FLUE + 3, CHZ, FL);
+      const hd = headingTo(CHX > LX ? 1 : -1, 0), hc = headingTo(0, -1);
+      const limp = () => { santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -0.5; a.rotation.x = 0; }); };
+      if (m < 8) {                                                       // sitting in the sleigh, then startled
         const scared = m > 7 && m < 8 ? Math.sin((m - 7) * 40) * 0.5 : 0;
         santa.arms[1].rotation.z = -2.7 + Math.sin(t * 6) * 0.35 + scared; santa.arms[1].rotation.x = 0; santa.arms[0].rotation.x = -0.9; santa.arms[0].rotation.z = 0.1; santa.head.rotation.y = Math.sin(t * 1.3) * 0.4;
-      } else {
-        freeSanta();
-        hp(LX, roofY(LZ), LZ, L0); hp(CHX, roofY(7.4), 7.4, SPT); hp(CHX, FLUE + 3, CHZ, FL);
-        const hd = headingTo(CHX > LX ? 1 : -1, 0), hc = headingTo(0, -1);
-        const limp = () => { santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -0.5; a.rotation.x = 0; }); };
-        S.visible = true;
-        if (m < 10.4) {                                                    // the tumble
+      } else if (m < 21.5) {
+        freeSanta(); S.visible = true;
+        if (m < 10.4) {                                                    // the tumble onto the roof
           const u = (m - 8) / 2.4;
           S.position.set(lerp(fs.x, L0.x, u), lerp(fs.y, L0.y, u * u), lerp(fs.z, L0.z, u)); S.rotation.set(u * Math.PI * 4, hd, u * Math.PI * 2);
           santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (-2.4 + Math.sin(t * 25 + i) * 0.5); a.rotation.x = Math.sin(t * 18 + i) * 0.6; });
@@ -1154,31 +1192,125 @@ export function startStreet(mount: HTMLElement): () => void {
         } else if (m < 12.6) {                                             // bounce, then lie there dazed
           const v = Math.min(1, (m - 10.4) / 0.6), lie = sm01(0, 1, (m - 10.4) / 1.2);
           S.position.set(L0.x, L0.y + 4 * Math.sin(Math.PI * v) * (1 - v) + 0.6 * lie, L0.z); S.rotation.set(-1.2 * lie, hd, 0);
-          limp(); santa.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 5 + i) * 0.12)); santa.head.rotation.y = Math.sin(t * 6) * 0.5 * Math.min(1, (m - 10.8) / 0.4 > 0 ? 1 : 0);
+          limp(); santa.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 5 + i) * 0.12)); santa.head.rotation.y = Math.sin(t * 6) * 0.5;
         } else if (m < 13.6) {                                             // sits up and stands
           const u = sm01(0, 1, m - 12.6);
           S.position.set(L0.x, L0.y + 0.6 * (1 - u), L0.z); S.rotation.set(-1.2 * (1 - u), hd, 0); limp(); santa.legs.forEach((l) => (l.rotation.x = 0)); santa.head.rotation.y = Math.sin(t * 6) * 0.3 * (1 - u);
         } else if (m < 14.6) {                                             // shakes his head
           S.position.copy(L0); S.rotation.set(0, hd, 0); santa.head.rotation.y = Math.sin((m - 13.6) * 16) * 0.6; limp(); santa.legs.forEach((l) => (l.rotation.x = 0));
-        } else if (m < 18.6) {                                             // walks to the chimney
+        } else if (m < 18.6) {                                             // walks to the chimney with his bag
           const u = (m - 14.6) / 4, ph = t * 9;
-          S.position.set(lerp(L0.x, SPT.x, u), lerp(L0.y, SPT.y, u) + Math.abs(Math.sin(ph)) * 0.5, lerp(L0.z, SPT.z, u)); S.rotation.set(0, hd, 0);
-          santa.legs[0].rotation.x = Math.sin(ph) * 0.7; santa.legs[1].rotation.x = -Math.sin(ph) * 0.7; santa.arms[0].rotation.x = -Math.sin(ph) * 0.5; santa.arms[1].rotation.x = Math.sin(ph) * 0.5; santa.arms[0].rotation.z = 0.35; santa.arms[1].rotation.z = -0.35; santa.head.rotation.y = 0;
+          S.position.set(lerp(L0.x, SPT.x, u), lerp(L0.y, SPT.y, u) + Math.abs(Math.sin(ph)) * 0.5, lerp(L0.z, SPT.z, u)); S.rotation.set(0, hd, 0); stride(santa, ph); santa.head.rotation.y = 0;
         } else if (m < 19.4) {                                             // turns to the chimney and crouches
-          const u = sm01(0, 1, m - 18.6); S.position.copy(SPT); S.rotation.set(0, hd + Math.atan2(Math.sin(hc - hd), Math.cos(hc - hd)) * Math.min(1, u * 2), 0);
-          S.scale.set(1.3, 1.3 * (1 - 0.18 * Math.sin(Math.PI * Math.max(0, u - 0.4) / 0.6 * 0.5) ), 1.3);
+          const u = sm01(0, 1, m - 18.6); S.position.copy(SPT); S.rotation.set(0, hd + wrapA(hc - hd) * Math.min(1, u * 2), 0);
+          S.scale.set(SS, SS * (1 - 0.18 * Math.sin(Math.PI * Math.max(0, u - 0.4) / 0.6 * 0.5)), SS);
           santa.legs.forEach((l) => (l.rotation.x = 0)); santa.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 0.35; });
         } else if (m < 20.9) {                                             // the big hop up and over the flue
           const u = (m - 19.4) / 1.5;
-          S.scale.setScalar(1.3); S.position.set(lerp(SPT.x, FL.x, u), lerp(SPT.y, FL.y, u) + 4 * 7 * u * (1 - u), lerp(SPT.z, FL.z, u)); S.rotation.set(0, hc, 0);
+          S.scale.setScalar(SS); S.position.set(lerp(SPT.x, FL.x, u), lerp(SPT.y, FL.y, u) + 4 * 7 * u * (1 - u), lerp(SPT.z, FL.z, u)); S.rotation.set(0, hc, 0);
           santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -2.6; a.rotation.x = 0; }); santa.legs.forEach((l, i) => (l.rotation.x = (i ? -1 : 1) * 0.5));
         } else {                                                           // down the chimney (squeezing in)
           const u = Math.min(1, (m - 20.9) / 0.6);
-          S.position.set(FL.x, FL.y - u * 12, FL.z); S.scale.set(1.3 * (1 - 0.7 * u), 1.3 * (1 + 0.2 * u), 1.3 * (1 - 0.7 * u)); S.rotation.set(0, hc, 0);
+          S.position.set(FL.x, FL.y - u * 12, FL.z); S.scale.set(SS * (1 - 0.7 * u), SS * (1 + 0.2 * u), SS * (1 - 0.7 * u)); S.rotation.set(0, hc, 0);
           santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -2.8; }); if (u >= 1) S.visible = false;
         }
+      } else if (m < T_TIP + 2.2) {                                        // up out of the chimney, a wave on top, then he topples backward off the house
+        S.visible = true; bag.visible = false; freeSanta();
+        const top = hp(CHX, FLUE, CHZ, V1);
+        if (m < 26.2) {                                                    // pops up
+          const u = sm01(0, 1, (m - 25) / 1.2); if (m < 25) S.visible = false;
+          S.position.set(top.x, top.y - 11 * (1 - u), top.z); S.scale.set(lerp(0.5, SS, u), lerp(1.0, SS, u), lerp(0.5, SS, u)); S.rotation.set(0, hc, 0);
+          santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -2.8; a.rotation.x = 0; }); santa.legs.forEach((l) => (l.rotation.x = 0));
+        } else if (m < T_TIP) {                                            // stops at the top and shakes his arms about
+          const k = (m - 26.2) / (T_TIP - 26.2);
+          S.scale.setScalar(1.3); S.position.copy(top); S.rotation.set(-0.1 * k, hc, Math.sin(t * 5) * (0.05 + 0.16 * k));
+          santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (-2.5 + Math.sin(t * 13 + i * 3.1) * 0.55); a.rotation.x = Math.sin(t * 9 + i * 2) * 0.35; }); santa.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 7 + i * 3) * 0.12 * (1 + k * 2)));
+        } else {                                                           // the fall: backward off the roof, down onto the road
+          const u = (m - T_TIP) / 2.2, hu = u ** 1.4;
+          S.scale.setScalar(SS); S.position.set(lerp(top.x, LAND.x, hu), lerp(top.y, LAND.y, u * u), lerp(top.z, LAND.z, hu)); S.rotation.set(-(Math.PI / 2) * Math.min(1, u ** 1.25 * 1.05), hc, 0);
+          santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (-2.5 + Math.sin(t * 22 + i) * 0.5); a.rotation.x = Math.sin(t * 17 + i) * 0.6; }); santa.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 19 + i * 2) * 0.8));
+        }
+      } else {
+        // ---- on the road: lying, half-sitting and rubbing his head, then carried away
+        S.visible = m < STOP + 11.8; S.scale.setScalar(SS); bag.visible = false;
+        const s = m - STOP, sinceHit = m - T_HIT;
+        const cLift = sm01(0, 1, (s - 5.0) / 1.4), cRot = Math.PI / 2 * cLift;
+        // Santa
+        const sit = sm01(0, 1, (m - T_SIT) / 2.0) * (1 - sm01(0, 1, (s - 4.2) / 0.8));
+        let psi = hc, sx = LAND.x, sy = LAND.y + 0.0, sz = LAND.z;
+        const bounce = sinceHit < 0.7 ? 3.2 * Math.sin(Math.PI * sinceHit / 0.7) * (1 - sinceHit / 0.7) : 0;
+        if (s >= 5.0) {                                                    // carried: formation turns until he lies along the street, feet toward the ambulance
+          const car = sm01(0, 1, (s - 6.4) / 3.4), ins = sm01(0, 1, (s - 9.8) / 2.0);
+          const ct = lerp(tS, tDoor - SL, car) + ins * (2 * SL + 0.9), co = lerp(offM, offEnd, car);
+          const ax = new THREE.Vector3().copy(dir).multiplyScalar(-Math.sin(cRot)).addScaledVector(nrm, Math.cos(cRot));   // feet-to-head direction
+          psi = Math.atan2(-ax.x, -ax.z);
+          // root is at his feet: step back half his length along the axis from the carry centre
+          sPos(ct, co, lerp(1.7, 3.4, cLift), V2); V2.addScaledVector(ax, -SL);
+          sx = V2.x; sy = V2.y; sz = V2.z;
+        } else { sy = 1.7 + bounce; }
+        S.position.set(sx, sy, sz); S.rotation.set(-Math.PI / 2, psi, 0);
+        santa.body.rotation.x = 0.95 * sit; 
+        const rub = Math.max(0, Math.sin(t * 0.9)) * sit, shake = Math.sin(t * 9) * 0.1 * rub;
+        if (s < 5.0) {
+          santa.arms[1].rotation.x = 0.9 * sit; santa.arms[1].rotation.z = -0.5 * sit - 0.5 * (1 - sit);                  // one arm braced behind him
+          santa.arms[0].rotation.x = -2.5 * sit * (0.6 + 0.4 * rub) + 0.0 * (1 - sit); santa.arms[0].rotation.z = 0.35 * sit + Math.sin(t * 11) * 0.18 * rub * sit - 0.5 * (1 - sit);   // the other hand rubs his head
+          santa.head.rotation.x = 0.4 * sit; santa.head.rotation.y = shake + Math.sin(t * 0.7) * 0.12 * sit;
+          santa.legs.forEach((l, i) => (l.rotation.set(0, 0, (i ? 1 : -1) * 0.12 * sit)));
+        } else { santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -0.4; a.rotation.x = 0; }); santa.head.rotation.set(0, 0, 0); santa.legs.forEach((l) => l.rotation.set(0, 0, 0)); }
       }
-      signMat.opacity = sm01(21.6, 23.2, m) * (1 - sm01(44.5, 46, m));
+      // ---- the crack in the road appears when he lands
+      { const hit = m >= T_HIT && m < STOP + 19; crack.visible = hit; const mat = crack.userData.mat as THREE.MeshBasicMaterial; mat.opacity = hit ? Math.min(0.85, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + 17)) / 2)) : 0;
+        crack.position.set(0, 0, 0); const cp = sPos(tS, offM, 0.12); crack.position.copy(cp); crack.rotation.y = headingTo(0, 1); crack.scale.setScalar(Math.min(1, 0.25 + (m - T_HIT) * 3)); }
+      if (m >= T_HIT && m < T_HIT + 0.1 && t - lastDust > 1) { lastDust = t; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; puff(sPos(tS, offM, 0.3, V1), t, Math.cos(a) * 5, Math.sin(a) * 5, 5); } }
+      // ---- the cars stop while he lies there
+      codeHalt.on = m >= T_TIP && m < STOP + 19;
+      // ---- the ambulance
+      if (m >= T_AMB && m < STOP + 27) {
+        if (!ambSpawned) { ambSpawned = true; for (const c of vehs) if (c.dirn > 0 && c.t > tS - 20) { c.t = T_MIN - 30; c.v = 0; } }   // anyone still ahead in its lane gets out of its way
+        amb.g.visible = true;
+        const mB = T_AMB + (330 - D0) / VA; let dist: number, yawE = Math.PI, off = 42.5, speed = VA, lean = 0, brake = 0;
+        if (m < mB) dist = 330 - VA * (m - T_AMB);
+        else if (m < STOP) { const u = (m - mB) / DB; dist = D0 * (1 - u) ** 2; speed = 2 * D0 / DB * (1 - u); const k = sm01(0.12, 0.95, u); yawE = Math.PI * (1 + k); off = lerp(42.5, offEnd, k); lean = 0.16 * Math.sin(Math.PI * k); brake = -0.05 * (1 - u); }
+        else if (m < STOP + 17.2) { dist = 0; yawE = 2 * Math.PI; off = offEnd; speed = 0; }
+        else { const a = (m - STOP - 17.2); dist = 0.5 * 26 * a * a; speed = 26 * a; yawE = 2 * Math.PI; off = offEnd; brake = 0.035; }
+        const sign = m >= STOP + 16.4 ? 1 : 1;
+        const at2 = sPos(tEnd + dist * sign, off, 0.06); amb.g.position.copy(at2); amb.g.rotation.y = carYaw + yawE;
+        amb.body.rotation.x = lean; amb.body.rotation.z = brake;
+        for (const w of amb.wheels) w.rotation.z -= speed * 0.016 / (amb.R * AS);
+        amb.flash(t, 1);
+        const doorOpen = sm01(0, 1, (m - STOP - 1.0) / 1.0) * (1 - sm01(0, 1, (m - STOP - 12.6) / 1.2)); amb.openDoors(doorOpen);
+        if (m >= mB && m < STOP && t - lastDust > 0.05) { lastDust = t; for (const sx2 of [-4.5, 4.5]) { const wp = new THREE.Vector3(-4.9, 0.4, sx2); amb.g.localToWorld(wp); puff(wp, t, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 4.5); } }
+      } else if (m >= STOP + 27) amb.g.visible = false;
+      // ---- the crew: two medics get out, walk to Santa, lift him (turning him to lie along the street), carry him to the rear doors and slide him in
+      {
+        const s = m - STOP, aW = (lx: number, lz: number, o = new THREE.Vector3()) => sPos(tEnd + lx * AS, offEnd + lz * AS, 0, o);
+        const cl = sm01(0, 1, (s - 5.0) / 1.4), rot = Math.PI / 2 * cl, car = sm01(0, 1, (s - 6.4) / 3.4);
+        const ct = lerp(tS, tDoor - SL, car), co = lerp(offM, offEnd, car);                          // where they hold him (the middle of the stretcher)
+        const lat = new THREE.Vector3().copy(dir).multiplyScalar(Math.cos(rot)).addScaledVector(nrm, Math.sin(rot));   // sideways of the stretcher
+        const crew = (md: Wobbly3D, side: number, t0: number, start: THREE.Vector3, via: THREE.Vector3 | null, camSide: boolean) => {
+          if (s < t0 || s >= 17.2) { md.root.visible = false; return; }
+          md.root.visible = true;
+          const stationAt = sPos(tS + side * 3.4, offM, 0, new THREE.Vector3());                     // where he waits beside Santa
+          const hold = sPos(ct, co, 0, new THREE.Vector3()).addScaledVector(lat, side * 3.9);        // where he holds the stretcher once it is up
+          const sideNow = side * (rot > 0.5 ? 1 : 1);
+          void sideNow;
+          const go = (a: THREE.Vector3, b: THREE.Vector3, u: number) => { md.root.position.lerpVectors(a, b, Math.min(1, Math.max(0, u))); aim(md, b.x - a.x, b.z - a.z); stride(md, t * 9, u > 0 && u < 1 ? 1 : 0); };
+          if (s < 5.0) {
+            const T1 = via ? 1.6 : 0, p1 = via ?? start;
+            if (via && s - t0 < T1) go(start, p1, (s - t0) / T1); else go(p1, stationAt, (s - t0 - T1) / (5.0 - t0 - T1 - 0.3));
+            if (s - t0 - T1 >= 5.0 - t0 - T1 - 0.3) { aim(md, ...[nrm.x, nrm.z] as [number, number]); md.arms.forEach((a) => { a.rotation.x = -0.6; }); }
+          } else if (s < 12.6) {
+            md.root.position.copy(hold); aim(md, dir.x, dir.z); const mv = s > 6.4 && s < 9.4 ? 1 : 0; stride(md, t * 8, mv * 0.9); md.arms.forEach((a, i) => { a.rotation.x = -0.9; a.rotation.z = (i ? -1 : 1) * 0.15; });
+          } else {
+            const goal = aW(4.2, (rot > 0.5 ? (side > 0 ? 1 : -1) : -side) * 5.6), u = sm01(0, 1, (s - 12.6) / 4.2);
+            go(hold, goal, u); if (u >= 0.98) md.root.visible = false;
+          }
+          void camSide;
+        };
+        const cabCam = aW(4.2, 5.6), cabFar = aW(4.2, -5.6);
+        crew(medics[0], -1, 0.5, cabCam, sPos(tS - 3.4, 50, 0, new THREE.Vector3()), true);        // gets out on the camera side, goes round the head end
+        crew(medics[1], 1, 1.2, cabFar, null, false);                                              // gets out on the far side
+      }
     };
     let fallY = 0, lastFlakeT = 0;
     const updateEvents = (t: number) => {

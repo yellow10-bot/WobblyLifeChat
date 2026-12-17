@@ -42,7 +42,7 @@ export default function SecretCode() {
             <form onSubmit={submit} style={{ display: "contents" }}>
               <h2>🔑 Secret code</h2>
               <div className="mute" style={{ fontSize: 13 }}>
-                Hint: turn on the 🎄 Christmas scene (the 🎨 button) and watch the roofs. Santa carries the code.
+                Hint: turn on the 🎄 Christmas scene (the 🎨 button) and and keep an eye on Santa. Someone shows up with the code.
               </div>
               <input autoFocus value={val} placeholder="Type the code" autoCapitalize="characters" autoComplete="off" onChange={(e) => { setVal(e.target.value); setMsg(""); }} />
               {msg === "no" && <div style={{ color: "#ff8a8a", fontSize: 13 }}>That's not it. Keep watching Santa!</div>}
