@@ -1,4 +1,4 @@
-// The cars on the winter street. All six are the user's own 3D models (see pinkCar.ts, yellowCar.ts, wagonTruck.ts, tealCar.ts, whitePickup.ts and purpleVan.ts);
+// The cars on the winter street. All seven are the user's own 3D models (see pinkCar.ts, yellowCar.ts, wagonTruck.ts, tealCar.ts, whitePickup.ts, purpleVan.ts and blueTrike.ts);
 // nothing is built by hand any more. Cars face +x, up is +y, width runs along z.
 // Every car can be repainted in any colour (car.recolor) and can have a different driver put at the wheel (car.seat), so the traffic
 // swaps both each time a car comes round again.
@@ -9,6 +9,7 @@ import { buildWhitePickup } from "./whitePickup";
 import { buildTealCar } from "./tealCar";
 import { buildWagonTruck } from "./wagonTruck";
 import { buildPurpleVan } from "./purpleVan";
+import { buildBlueTrike } from "./blueTrike";
 import { addDriver, type DriverSpec } from "./driver";
 import type { Wobbly3D } from "./wobbly3d";
 
@@ -19,7 +20,7 @@ export interface Car {
   recolor?: (hex: string) => void;          // repaint the bodywork; glass, tyres, lights and trim keep their colours
   driver?: Wobbly3D; seat?: (w: Wobbly3D) => void; fits?: (outfit: number) => boolean;   // whoever is at the wheel, a way to put somebody else there, and whether an outfit's hat fits under the roof
 }
-export const CAR_KINDS = 6;   // 0 pink convertible, 1 yellow hatchback, 2 red pickup, 3 teal sedan, 4 white pickup, 5 purple van
+export const CAR_KINDS = 7;   // 0 pink convertible, 1 yellow hatchback, 2 red pickup, 3 teal sedan, 4 white pickup, 5 purple van, 6 blue three-wheeler
 
 // where each driver sits (in the body's own frame, so a raised body carries its driver with it): back position, side, window sill, size, and the middle of the steering wheel
 const DRIVERS: Record<number, DriverSpec> = {
@@ -29,6 +30,7 @@ const DRIVERS: Record<number, DriverSpec> = {
   3: { x: 1.3, z: 1.6, sill: 3.39, s: 0.31, wx: 2.75, wy: 3.0, outfit: 0 },
   4: { x: 2.95, z: 1.38, sill: 3.89, s: 0.32, wx: 4.24, wy: 3.33, outfit: 6 },
   5: { x: 1.0, z: 1.65, sill: 3.5, s: 0.34, wx: 2.5, wy: 3.0, outfit: 4 },
+  6: { x: -1.15, z: 1.8, sill: 4.12, s: 0.34, wx: -0.29, wy: 4.3, outfit: 5 },
 };
 // the body-paint colours of each model (its main colour first, then the lighter and darker shades of it). Everything else stays as it is.
 const PAINT: Record<number, string[] | undefined> = {
@@ -37,6 +39,7 @@ const PAINT: Record<number, string[] | undefined> = {
   2: ["#7a0f0c", "#5a2420"],
   3: ["#79dfd0", "#6daca7", "#5d7d7f", "#313f40"],
   5: ["#6c34af"],
+  6: ["#659ac7", "#436b8b", "#374f63"],
 };
 /** the colours the traffic picks from: a mix of bright, plain and dark car paints */
 export const CAR_COLOURS = ["#d6322e", "#2f6fd6", "#2c9a5a", "#f2b92e", "#ff8a2a", "#7a3cd8", "#1fb5a6", "#e3e5e8", "#2a2d35", "#98a1ab", "#8a1f3d", "#6fa8e0", "#a9d24a"];
@@ -62,7 +65,7 @@ function makePaintable(car: Car, hexes: string[]) {
 }
 
 export function buildCar(kind: number): Car {
-  const car = [buildPinkConvertible, buildYellowHatch, buildWagonTruck, buildTealCar, buildWhitePickup, buildPurpleVan][kind % CAR_KINDS]();
+  const car = [buildPinkConvertible, buildYellowHatch, buildWagonTruck, buildTealCar, buildWhitePickup, buildPurpleVan, buildBlueTrike][kind % CAR_KINDS]();
   const spec = { ...DRIVERS[kind % CAR_KINDS] };
   if (kind % CAR_KINDS !== 0) { car.body.updateMatrixWorld(true); spec.roof = new THREE.Box3().setFromObject(car.body).max.y - (car.lift ?? 0); }   // everything but the convertible has a roof (measured before the driver is added; the driver is placed in the body's own frame)
   addDriver(car, spec);
