@@ -67,9 +67,12 @@ export default function Chats() {
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_members" }, () => void load())
       .on("postgres_changes", { event: "*", schema: "public", table: "join_requests" }, () => void load())
       .subscribe();
-    const poll = setInterval(() => void load(), 15000);
+    const poll = setInterval(() => { if (!document.hidden) void load(); }, 60000);
+    const vis = () => { if (!document.hidden) void load(); };
+    document.addEventListener("visibilitychange", vis);
     return () => {
       clearInterval(poll);
+      document.removeEventListener("visibilitychange", vis);
       supabase.removeChannel(ch);
     };
   }, [uid, load]);

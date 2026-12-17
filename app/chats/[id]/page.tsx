@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { signedUrls } from "@/lib/signedUrls";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import Call from "@/components/Call";
@@ -111,9 +112,12 @@ export default function ChatPage() {
       if (status === "SUBSCRIBED") pres.track({ typing: false, name: "" });
     });
     // Fallback so a removed/approved person's screen updates even if realtime hiccups.
-    const poll = setInterval(load, 15000);
+    const poll = setInterval(() => { if (!document.hidden) void load(); }, 60000);
+    const vis = () => { if (!document.hidden) void load(); };
+    document.addEventListener("visibilitychange", vis);
     return () => {
       clearInterval(poll);
+      document.removeEventListener("visibilitychange", vis);
       supabase.removeChannel(ch);
       supabase.removeChannel(pres);
       presRef.current = null;
@@ -129,13 +133,8 @@ export default function ChatPage() {
   useEffect(() => {
     const need = msgs.map((m) => m.image_path).filter((p): p is string => !!p && !urls[p]);
     if (!need.length) return;
-    supabase.storage.from("chat-images").createSignedUrls(need, 3600).then(({ data }) => {
-      if (!data) return;
-      setUrls((u) => {
-        const n = { ...u };
-        for (const d of data) if (d.path && d.signedUrl) n[d.path] = d.signedUrl;
-        return n;
-      });
+    signedUrls(need).then((got) => {
+      setUrls((u) => ({ ...u, ...got }));
     });
   }, [msgs, urls]);
 
@@ -293,7 +292,7 @@ export default function ChatPage() {
                 <b style={{ color: m.user_id === me ? "var(--accent)" : "var(--mute)", fontSize: 13 }}>{nm(m.profiles)}<Badge on={m.profiles?.is_admin} /></b>
                 {m.image_path && (urls[m.image_path] ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="pic" src={urls[m.image_path]} alt="" onClick={() => window.open(urls[m.image_path!], "_blank")} onLoad={() => endRef.current?.scrollIntoView({ block: "end" })} />
+                  <img className="pic" loading="lazy" src={urls[m.image_path]} alt="" onClick={() => window.open(urls[m.image_path!], "_blank")} onLoad={() => endRef.current?.scrollIntoView({ block: "end" })} />
                 ) : <div className="pic ph">Loading picture…</div>)}
                 {m.body}
                 <span className="t">{new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>

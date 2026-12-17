@@ -42,7 +42,7 @@ export default function Call({ chatId, usernames = {} }: { chatId: string; usern
       } catch {}
     };
     look();
-    const t = setInterval(look, 5000);
+    const t = setInterval(look, 12000);
     return () => { stop = true; clearInterval(t); };
   }, [room, chatId]);
 
