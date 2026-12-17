@@ -4,10 +4,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Wobbly3D, WINTER, SANTA } from "./wobbly3d";
+import { SECRET_CODE, codeSeason } from "./secret";
 import { buildCar, CAR_KINDS, CAR_COLOURS, type Car } from "./cars";
 import { DriverBank } from "./driver";
 
-declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmasSantaTest?: boolean; __xmas?: unknown } }
+declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmasSantaTest?: boolean; __xmasCodeTest?: boolean; __xmas?: unknown } }
 
 /** one number for how lively the street is: 1 = the calm default; lower is even stiller */
 export const CALM = 1;
@@ -1089,6 +1090,96 @@ export function startStreet(mount: HTMLElement): () => void {
       flyer.position.y = Math.sin(t * 3) * 0.3;
       santa.arms[1].rotation.z = -2.7 + Math.sin(t * 6) * 0.35; santa.arms[1].rotation.x = 0; santa.arms[0].rotation.x = -0.9; santa.arms[0].rotation.z = 0.1; santa.head.rotation.y = Math.sin(t * 1.3) * 0.4;
     };
+
+    // ---------------- the secret-code visit (Dec 20-30): Santa slips out of the sleigh, tumbles onto a roof, hops down the chimney, and the code shows on the sleigh
+    const CODE_OFFSET = 14, CODE_PERIOD = 130, CODE_DUR = 46, CH = 2, CHX = CH % 2 === 0 ? -9 : 9, CHZ = 2.2, FLUE = H_ + 16.5, LX = CHX > 0 ? CHX - 15 : CHX + 15, LZ = 5.5, XS = 4;
+    const codeOn = () => !!window.__xmasCodeTest || codeSeason();
+    const codeM = (t: number) => { if (!codeOn() || t < CODE_OFFSET) return -1; const m = (t - CODE_OFFSET) % CODE_PERIOD; return m < CODE_DUR ? m : -1; };
+    const hgC = sc.children.find((o) => o.userData.house === CH)!; hgC.updateMatrixWorld(true);
+    const hax = new THREE.Vector3(1, 0, 0).transformDirection(hgC.matrixWorld), haz = new THREE.Vector3(0, 0, 1).transformDirection(hgC.matrixWorld);
+    const hp = (x: number, y: number, z: number, o = new THREE.Vector3()) => o.set(x, y, z).applyMatrix4(hgC.matrixWorld);
+    const roofY = (z: number) => H_ + 9.55 - 8.1 * Math.min(1, Math.abs(z) / 10.3) + 0.35;
+    const headingTo = (ax: number, az: number) => { const d = hax.clone().multiplyScalar(ax).addScaledVector(haz, az); return Math.atan2(d.x, d.z); };
+    const signTex = (() => {
+      const c = document.createElement("canvas"); c.width = 1024; c.height = 320; const g2 = c.getContext("2d")!;
+      g2.fillStyle = "#8a2630"; g2.beginPath(); g2.roundRect(0, 0, 1024, 320, 44); g2.fill();
+      g2.fillStyle = "#fff4d6"; g2.beginPath(); g2.roundRect(16, 16, 992, 288, 32); g2.fill();
+      g2.strokeStyle = "#e3b23c"; g2.lineWidth = 6; g2.beginPath(); g2.roundRect(34, 34, 956, 252, 22); g2.stroke();
+      g2.textAlign = "center"; g2.textBaseline = "middle"; g2.fillStyle = "#8a2630"; g2.font = "bold 50px sans-serif"; g2.fillText("SECRET CODE", 512, 82);
+      let fs2 = 170; g2.font = `bold ${fs2}px monospace`; while (g2.measureText(SECRET_CODE).width > 900 && fs2 > 40) { fs2 -= 6; g2.font = `bold ${fs2}px monospace`; }
+      g2.fillStyle = "#1f5e3a"; g2.fillText(SECRET_CODE, 512, 200);
+      const t2 = new THREE.CanvasTexture(c); t2.colorSpace = THREE.SRGBColorSpace; t2.anisotropy = 4; return t2;
+    })();
+    const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
+    const signGeo = new THREE.PlaneGeometry(11.5, 3.6);
+    disposables.push(signTex, signMat, signGeo);
+    for (const sd of [1, -1]) { const sg = new THREE.Mesh(signGeo, signMat); sg.position.set(0.4, 2.9, 1.9 * sd); if (sd < 0) sg.rotation.y = Math.PI; sg.visible = true; flyer.add(sg); }
+    let codeWas = false, santaFree = false, popT = 0; const fs = new THREE.Vector3(), L0 = new THREE.Vector3(), SPT = new THREE.Vector3(), FL = new THREE.Vector3(), tmpV = new THREE.Vector3();
+    const freeSanta = () => { if (santaFree) return; santaFree = true; santa.root.getWorldPosition(fs); sc.add(santa.root); santa.root.position.copy(fs); santa.root.scale.setScalar(1.3); santa.root.visible = true; santa.legs.forEach((l) => l.rotation.set(0, 0, 0)); };
+    const seatSanta = () => { if (!santaFree) return; santaFree = false; flyer.add(santa.root); santa.root.scale.setScalar(0.5); santa.root.rotation.set(0, Math.PI / 2, 0); santa.root.position.set(0.3, 1.5, 0); santa.root.visible = true; santa.legs.forEach((l) => (l.rotation.set(-1.45, 0, 0))); };
+    const endCode = () => { codeWas = false; seatSanta(); sleigh.scale.setScalar(2.3); signMat.opacity = 0; sleigh.visible = false; };
+    const lerp = THREE.MathUtils.lerp;
+    const tickCode = (t: number, m: number) => {
+      codeWas = true; sleigh.visible = true; sleigh.scale.setScalar(2.6);
+      // the sleigh glides in from the right, hovers over the house, and leaves to the left
+      let lx = XS, ly = 46 + Math.sin(t * 1.3) * 1.2, lz = -8, noseUp = 0;
+      if (m < 6) { const u = 1 - (1 - m / 6) ** 3; lx = XS + 150 * (1 - u); ly = 46 + 17 * (1 - u); lz = -8 + 24 * (1 - u); }
+      else if (m > 38) { const u = (m - 38) / 8; lx = XS - u * u * 240; ly = 46 + u * u * 22; noseUp = u * 0.25; }
+      hp(lx, ly, lz, sleigh.position);
+      sleigh.rotation.y = -Math.atan2(-hax.z, -hax.x); sleigh.rotation.z = Math.sin(t * 1.6) * 0.04 + noseUp; sleigh.rotation.x = Math.sin(t * 1.1) * 0.05;
+      const fast = m < 6 || m > 38;
+      deer.forEach((d, i) => {
+        const ph = t * (fast ? 9 : 3.4) + i * 0.9;
+        d.body.position.y = Math.sin(ph * 2) * 0.22; d.body.rotation.z = Math.sin(ph) * 0.05; d.head.rotation.y = 0; d.head.rotation.z = Math.sin(ph - 1) * 0.14;
+        d.hips.forEach((h, k) => { const p = ph + (k < 2 ? 0 : Math.PI) + (k % 2 ? 0.55 : 0); h.rotation.z = Math.sin(p) * (fast ? 0.8 : 0.35); d.knees[k].rotation.z = -Math.max(0, Math.sin(p + 0.5)) * (fast ? 1.0 : 0.5); });
+      });
+      flyer.position.y = Math.sin(t * 3) * 0.3;
+      const S = santa.root;
+      if (m < 8 || m >= 21.5) {                                       // sitting in the sleigh (waving, then startled just before he slips)
+        if (m >= 21.5) seatSanta();
+        const pop = m >= 21.5 ? Math.min(1, (m - 21.5) / 0.5) : 1; S.scale.setScalar(0.5 * (0.2 + 0.8 * (1 - (1 - pop) ** 3)));
+        const scared = m > 7 && m < 8 ? Math.sin((m - 7) * 40) * 0.5 : 0;
+        santa.arms[1].rotation.z = -2.7 + Math.sin(t * 6) * 0.35 + scared; santa.arms[1].rotation.x = 0; santa.arms[0].rotation.x = -0.9; santa.arms[0].rotation.z = 0.1; santa.head.rotation.y = Math.sin(t * 1.3) * 0.4;
+      } else {
+        freeSanta();
+        hp(LX, roofY(LZ), LZ, L0); hp(CHX, roofY(7.4), 7.4, SPT); hp(CHX, FLUE + 3, CHZ, FL);
+        const hd = headingTo(CHX > LX ? 1 : -1, 0), hc = headingTo(0, -1);
+        const limp = () => { santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -0.5; a.rotation.x = 0; }); };
+        S.visible = true;
+        if (m < 10.4) {                                                    // the tumble
+          const u = (m - 8) / 2.4;
+          S.position.set(lerp(fs.x, L0.x, u), lerp(fs.y, L0.y, u * u), lerp(fs.z, L0.z, u)); S.rotation.set(u * Math.PI * 4, hd, u * Math.PI * 2);
+          santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (-2.4 + Math.sin(t * 25 + i) * 0.5); a.rotation.x = Math.sin(t * 18 + i) * 0.6; });
+          santa.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 20 + i * 2) * 0.9));
+        } else if (m < 12.6) {                                             // bounce, then lie there dazed
+          const v = Math.min(1, (m - 10.4) / 0.6), lie = sm01(0, 1, (m - 10.4) / 1.2);
+          S.position.set(L0.x, L0.y + 4 * Math.sin(Math.PI * v) * (1 - v) + 0.6 * lie, L0.z); S.rotation.set(-1.2 * lie, hd, 0);
+          limp(); santa.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 5 + i) * 0.12)); santa.head.rotation.y = Math.sin(t * 6) * 0.5 * Math.min(1, (m - 10.8) / 0.4 > 0 ? 1 : 0);
+        } else if (m < 13.6) {                                             // sits up and stands
+          const u = sm01(0, 1, m - 12.6);
+          S.position.set(L0.x, L0.y + 0.6 * (1 - u), L0.z); S.rotation.set(-1.2 * (1 - u), hd, 0); limp(); santa.legs.forEach((l) => (l.rotation.x = 0)); santa.head.rotation.y = Math.sin(t * 6) * 0.3 * (1 - u);
+        } else if (m < 14.6) {                                             // shakes his head
+          S.position.copy(L0); S.rotation.set(0, hd, 0); santa.head.rotation.y = Math.sin((m - 13.6) * 16) * 0.6; limp(); santa.legs.forEach((l) => (l.rotation.x = 0));
+        } else if (m < 18.6) {                                             // walks to the chimney
+          const u = (m - 14.6) / 4, ph = t * 9;
+          S.position.set(lerp(L0.x, SPT.x, u), lerp(L0.y, SPT.y, u) + Math.abs(Math.sin(ph)) * 0.5, lerp(L0.z, SPT.z, u)); S.rotation.set(0, hd, 0);
+          santa.legs[0].rotation.x = Math.sin(ph) * 0.7; santa.legs[1].rotation.x = -Math.sin(ph) * 0.7; santa.arms[0].rotation.x = -Math.sin(ph) * 0.5; santa.arms[1].rotation.x = Math.sin(ph) * 0.5; santa.arms[0].rotation.z = 0.35; santa.arms[1].rotation.z = -0.35; santa.head.rotation.y = 0;
+        } else if (m < 19.4) {                                             // turns to the chimney and crouches
+          const u = sm01(0, 1, m - 18.6); S.position.copy(SPT); S.rotation.set(0, hd + Math.atan2(Math.sin(hc - hd), Math.cos(hc - hd)) * Math.min(1, u * 2), 0);
+          S.scale.set(1.3, 1.3 * (1 - 0.18 * Math.sin(Math.PI * Math.max(0, u - 0.4) / 0.6 * 0.5) ), 1.3);
+          santa.legs.forEach((l) => (l.rotation.x = 0)); santa.arms.forEach((a, i) => { a.rotation.x = 0; a.rotation.z = (i ? -1 : 1) * 0.35; });
+        } else if (m < 20.9) {                                             // the big hop up and over the flue
+          const u = (m - 19.4) / 1.5;
+          S.scale.setScalar(1.3); S.position.set(lerp(SPT.x, FL.x, u), lerp(SPT.y, FL.y, u) + 4 * 7 * u * (1 - u), lerp(SPT.z, FL.z, u)); S.rotation.set(0, hc, 0);
+          santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -2.6; a.rotation.x = 0; }); santa.legs.forEach((l, i) => (l.rotation.x = (i ? -1 : 1) * 0.5));
+        } else {                                                           // down the chimney (squeezing in)
+          const u = Math.min(1, (m - 20.9) / 0.6);
+          S.position.set(FL.x, FL.y - u * 12, FL.z); S.scale.set(1.3 * (1 - 0.7 * u), 1.3 * (1 + 0.2 * u), 1.3 * (1 - 0.7 * u)); S.rotation.set(0, hc, 0);
+          santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -2.8; }); if (u >= 1) S.visible = false;
+        }
+      }
+      signMat.opacity = sm01(21.6, 23.2, m) * (1 - sm01(44.5, 46, m));
+    };
     let fallY = 0, lastFlakeT = 0;
     const updateEvents = (t: number) => {
       const w = evt(t, 40, 9, 8); waveU = w;
@@ -1099,8 +1190,9 @@ export function startStreet(mount: HTMLElement): () => void {
       const cyc = t < SLEIGH_OFFSET ? -1 : Math.floor((t - SLEIGH_OFFSET) / SLEIGH_PERIOD);
       if (cyc !== sleighCycle) { sleighCycle = cyc; sleighOn = cyc >= 0 && santaOk() && curEnv.night > 0.7; }
       const m = t - SLEIGH_OFFSET - cyc * SLEIGH_PERIOD, sU = sleighOn && cyc >= 0 && m < SLEIGH_DUR ? m / SLEIGH_DUR : -1;
-      sleigh.visible = sU >= 0;
-      if (sU >= 0) tickSleigh(t, sU);
+      const cm = codeM(t);
+      if (cm >= 0) tickCode(t, cm);
+      else { if (codeWas) endCode(); sleigh.visible = sU >= 0; if (sU >= 0) tickSleigh(t, sU); }
     };
     const animateFestive = (t: number) => {
       const n = curEnv.night, glow = 0.5 + 0.9 * n;

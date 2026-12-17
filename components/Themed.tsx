@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui";
 import WobblyScene from "@/components/WobblyScene";
+import SecretCode from "@/components/SecretCode";
 import dynamic from "next/dynamic";
 const ChristmasScene = dynamic(() => import("@/components/ChristmasScene"), { ssr: false });
 
@@ -53,6 +54,7 @@ export default function Themed({ area }: { area: Area }) {
     <>
       {cfg.scene === "wobbly" && <WobblyScene backdrop />}
       {cfg.scene === "xmas" && <ChristmasScene />}
+      <SecretCode />
       <button className="themebtn" title="Change colours" aria-label="Change colours" onClick={() => setOpen(true)}>🎨</button>
       {open && (
         <Modal onClose={() => setOpen(false)}>
