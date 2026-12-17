@@ -5,7 +5,7 @@ import type { Car } from "./cars";
 import { buildModelCar } from "./modelCar";
 import { PURPLE_VAN } from "./purpleVanData";
 
-// colour slots used by the data: body purple, black, grey trim, bonnet marker red, glass, headlight cream, tail-light red
+// colour slots used by the data: body purple, black, grey trim, (red, no longer used), glass, headlight cream, tail-light red
 const PAL = ["#6c34af", "#17181c", "#97acaf", "#da4856", "#a8d4ec", "#f7e6cf", "#e02a26"];
 
 export function buildPurpleVan(): Car {
