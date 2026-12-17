@@ -1,12 +1,14 @@
 // Little low-poly cars for the winter street, modelled on the user's reference set: chunky boxy bodies, light-blue glass with the
 // seats showing through, thick black bumpers, dark slatted grilles, square headlights and small grey-hubbed wheels.
-// Cars face +x, up is +y, width runs along z. Seven models: pink convertible, yellow hatchback and white pickup (the user's own 3D models, see pinkCar.ts, yellowCar.ts and whitePickup.ts),
-// blue hatchback, red pickup, purple wagon and teal sedan.
+// Cars face +x, up is +y, width runs along z. Seven models: pink convertible, yellow hatchback, red pickup, teal sedan and white pickup (the user's own 3D models,
+// see pinkCar.ts, yellowCar.ts, wagonTruck.ts, tealCar.ts and whitePickup.ts), plus the blue hatchback and the purple wagon, which are still built by hand below.
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildYellowHatch } from "./yellowCar";
 import { buildPinkConvertible } from "./pinkCar";
 import { buildWhitePickup } from "./whitePickup";
+import { buildTealCar } from "./tealCar";
+import { buildWagonTruck } from "./wagonTruck";
 import { addDriver, type DriverSpec } from "./driver";
 
 const paint = (g0: THREE.BufferGeometry, c: string) => {
@@ -42,33 +44,33 @@ export interface Car {
 export const CAR_KINDS = 7;
 
 interface Cfg { L: number; W: number; R: number; wF: number; wR: number; belt: number; color: string; top: number[][]; tailY: number }
-interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number; wins: [number, number][]; seats: number[]; open?: boolean }
+interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number; wins: [number, number][]; seats: number[] }
 
 const BLACK = "#16171b", GREY = "#8d929c", SEAT = "#59606c", SNOW = "#f6f9ff";
 
-/** where each driver sits in the three models that are the user's own (the other four work it out from their cabin); heights are measured from the models */
+/** where each driver sits in the five models that are the user's own (the other two work it out from their cabin); heights are measured from the models */
 const MODEL_DRIVERS: Record<number, DriverSpec> = {
   0: { x: 0.05, z: 1.42, sill: 3.26, s: 0.4, wx: 1.5, wy: 2.8, outfit: 4 },
   1: { x: 0.3, z: 1.45, sill: 3.41, s: 0.33, wx: 1.75, wy: 3.0, outfit: 2 },
+  3: { x: 1.3, z: 1.6, sill: 3.56, s: 0.37, wx: 2.75, wy: 3.05, outfit: 1 },
+  5: { x: 1.3, z: 1.6, sill: 3.39, s: 0.31, wx: 2.75, wy: 3.0, outfit: 0 },
   6: { x: 2.95, z: 1.38, sill: 3.89, s: 0.32, wx: 4.24, wy: 3.33, outfit: 6 },
 };
 const withDriver = <T extends Car>(car: T, d: DriverSpec): T => { addDriver(car, d); return car; };
 
 export function buildCar(kind: number): Car {
-  if (kind === 0) return withDriver(buildPinkConvertible(), MODEL_DRIVERS[0]);   // the pink convertible, the yellow hatchback and the white pickup are the user's own 3D models; the other four are still built by hand below
+  if (kind === 0) return withDriver(buildPinkConvertible(), MODEL_DRIVERS[0]);   // five of the cars are the user's own 3D models; the blue hatchback and the purple wagon are still built by hand below
   if (kind === 1) return withDriver(buildYellowHatch(), MODEL_DRIVERS[1]);
+  if (kind === 3) return withDriver(buildWagonTruck(), MODEL_DRIVERS[3]);
+  if (kind === 5) return withDriver(buildTealCar(), MODEL_DRIVERS[5]);
   if (kind === 6) return withDriver(buildWhitePickup(), MODEL_DRIVERS[6]);
   const P: THREE.BufferGeometry[] = [], GL: THREE.BufferGeometry[] = [], LT: THREE.BufferGeometry[] = [];
   const glass = "#a8d4ec", ys = 0.7;
-  // ---- the hand-built models (kinds 0, 1 and 6 are the user's 3D models above, so their rows here are never used)
-  const CF: [Cfg, Cab][] = [
-    [{ L: 14.6, W: 6.0, R: 1.05, wF: 4.6, wR: -4.5, belt: 3.0, color: "#c46be3", tailY: 2.4, top: [[-7.3, 2.75], [-6.8, 3.0], [3.0, 3.0], [7.3, 2.4]] }, { xb0: -3.2, xr0: -3.2, xr1: 1.5, xb1: 2.7, roof: 4.9, wins: [], seats: [-0.9, -3.8], open: true }],
-    [{ L: 14.2, W: 5.9, R: 1.05, wF: 4.5, wR: -4.5, belt: 3.0, color: "#f2b92e", tailY: 2.3, top: [[-7.1, 3.0], [3.0, 3.0], [7.1, 2.35]] }, { xb0: -6.4, xr0: -6.2, xr1: 1.6, xb1: 3.1, roof: 5.7, wins: [[-5.8, -3.3], [-2.9, -0.6], [-0.2, 2.2]], seats: [0.1, -2.4] }],
-    [{ L: 12.4, W: 5.6, R: 1.0, wF: 4.0, wR: -3.8, belt: 2.9, color: "#4aa8e8", tailY: 2.3, top: [[-6.2, 2.9], [2.5, 2.9], [6.2, 2.3]] }, { xb0: -5.2, xr0: -4.5, xr1: 0.5, xb1: 2.3, roof: 5.5, wins: [[-4.2, -1.1], [-0.7, 1.8]], seats: [-0.2, -2.9] }],
-    [{ L: 15.4, W: 6.0, R: 1.1, wF: 4.8, wR: -4.6, belt: 3.0, color: "#a8241f", tailY: 2.3, top: [[-7.7, 2.1], [-2.7, 2.1], [-2.7, 3.0], [3.5, 3.0], [7.7, 2.4]] }, { xb0: -2.7, xr0: -2.1, xr1: 1.6, xb1: 3.3, roof: 5.7, wins: [[-1.7, 2.2]], seats: [-0.3] }],
-    [{ L: 15.4, W: 6.2, R: 1.15, wF: 5.0, wR: -5.0, belt: 3.1, color: "#7a3cd8", tailY: 2.5, top: [[-7.7, 3.1], [3.7, 3.1], [7.7, 2.5]] }, { xb0: -7.0, xr0: -6.8, xr1: 2.0, xb1: 3.7, roof: 5.9, wins: [[-6.4, -4.0], [-3.6, -0.9], [-0.5, 2.7]], seats: [0.3, -2.4, -5.0] }],
-    [{ L: 14.8, W: 5.8, R: 1.05, wF: 4.7, wR: -4.6, belt: 3.0, color: "#63d9d9", tailY: 2.4, top: [[-7.4, 3.0], [3.0, 3.0], [7.4, 2.35]] }, { xb0: -4.1, xr0: -3.3, xr1: 1.1, xb1: 2.9, roof: 5.5, wins: [[-3.0, -0.4], [0.0, 2.1]], seats: [-0.1, -2.6] }],
-  ];
+  // ---- the two hand-built models (kinds 0, 1, 3, 5 and 6 are the user's 3D models above)
+  const CF: Record<number, [Cfg, Cab]> = {
+    2: [{ L: 12.4, W: 5.6, R: 1.0, wF: 4.0, wR: -3.8, belt: 2.9, color: "#4aa8e8", tailY: 2.3, top: [[-6.2, 2.9], [2.5, 2.9], [6.2, 2.3]] }, { xb0: -5.2, xr0: -4.5, xr1: 0.5, xb1: 2.3, roof: 5.5, wins: [[-4.2, -1.1], [-0.7, 1.8]], seats: [-0.2, -2.9] }],
+    4: [{ L: 15.4, W: 6.2, R: 1.15, wF: 5.0, wR: -5.0, belt: 3.1, color: "#7a3cd8", tailY: 2.5, top: [[-7.7, 3.1], [3.7, 3.1], [7.7, 2.5]] }, { xb0: -7.0, xr0: -6.8, xr1: 2.0, xb1: 3.7, roof: 5.9, wins: [[-6.4, -4.0], [-3.6, -0.9], [-0.5, 2.7]], seats: [0.3, -2.4, -5.0] }],
+  };
   const [cf, cb] = CF[kind];
   const { L, W, R, wF, wR, belt, color, top, tailY } = cf, Wc = W - 0.7;
 
@@ -83,40 +85,26 @@ export function buildCar(kind: number): Car {
 
   // ---- cabin: roof, pillars, glass, and the seats you can see inside
   {
-    const { xb0, xr0, xr1, xb1, roof, wins, seats, open } = cb, hr = roof - belt, xRear = (y: number) => xb0 + ((xr0 - xb0) * (y - belt)) / hr, xFront = (y: number) => xb1 + ((xr1 - xb1) * (y - belt)) / hr;
+    const { xb0, xr0, xr1, xb1, roof, wins, seats } = cb, hr = roof - belt, xRear = (y: number) => xb0 + ((xr0 - xb0) * (y - belt)) / hr, xFront = (y: number) => xb1 + ((xr1 - xb1) * (y - belt)) / hr;
     const zc = Wc / 2;
     for (const s of [-1, 1]) P.push(strut(xb1, belt, xr1, roof, 0.55, s * zc, color));                                           // A pillars
-    if (!open) {
-      P.push(bx(xr1 - xr0 + 0.7, 0.42, W - 0.3, (xr0 + xr1) / 2, roof - 0.2, 0, color), bx(xr1 - xr0 - 0.2, 0.26, W - 1.6, (xr0 + xr1) / 2, roof + 0.1, 0, SNOW));
-      for (const s of [-1, 1]) P.push(strut(xb0, belt, xr0, roof, 0.8, s * zc, color));                                         // C pillars
-      for (let i = 0; i + 1 < wins.length; i++) for (const s of [-1, 1]) P.push(bx(0.55, hr, 0.5, (wins[i][1] + wins[i + 1][0]) / 2, belt + hr / 2, s * zc, color));   // B pillars
-      GL.push(strut(xb0 + 0.12, belt + 0.3, xr0 + 0.12, roof - 0.3, 0.14, 0, glass, Wc - 1.2));                                  // rear glass
-      const yb = belt + 0.3, yt = roof - 0.45;
-      for (const [a, b] of wins) for (const s of [-1, 1]) {                                                                      // side windows
-        const lt = Math.max(a, xRear(yt) + 0.5), rt = Math.min(b, xFront(yt) - 0.35);
-        GL.push(slab(poly([[a, yb], [b, yb], [rt, yt], [lt, yt]]), 0.14, glass, 0, s * (zc - 0.02)));
-      }
-    } else {
-      P.push(bx(0.5, 0.5, W - 0.5, xr1, roof - 0.1, 0, color));                                                                  // top of the windscreen frame
+    P.push(bx(xr1 - xr0 + 0.7, 0.42, W - 0.3, (xr0 + xr1) / 2, roof - 0.2, 0, color), bx(xr1 - xr0 - 0.2, 0.26, W - 1.6, (xr0 + xr1) / 2, roof + 0.1, 0, SNOW));
+    for (const s of [-1, 1]) P.push(strut(xb0, belt, xr0, roof, 0.8, s * zc, color));                                         // C pillars
+    for (let i = 0; i + 1 < wins.length; i++) for (const s of [-1, 1]) P.push(bx(0.55, hr, 0.5, (wins[i][1] + wins[i + 1][0]) / 2, belt + hr / 2, s * zc, color));   // B pillars
+    GL.push(strut(xb0 + 0.12, belt + 0.3, xr0 + 0.12, roof - 0.3, 0.14, 0, glass, Wc - 1.2));                                  // rear glass
+    const yb = belt + 0.3, yt = roof - 0.45;
+    for (const [a, b] of wins) for (const s of [-1, 1]) {                                                                      // side windows
+      const lt = Math.max(a, xRear(yt) + 0.5), rt = Math.min(b, xFront(yt) - 0.35);
+      GL.push(slab(poly([[a, yb], [b, yb], [rt, yt], [lt, yt]]), 0.14, glass, 0, s * (zc - 0.02)));
     }
     GL.push(strut(xb1 - 0.1, belt + 0.3, xr1 - 0.05, roof - 0.35, 0.14, 0, glass, Wc - 0.95));                                   // windscreen
     for (const x of seats) for (const s of [-1, 1]) P.push(bx(1.8, 0.7, 1.8, x, belt + 0.35, s * Wc * 0.24, SEAT), bx(0.55, 1.8, 1.8, x - 0.8, belt + 1.4, s * Wc * 0.24, SEAT));
     P.push(bx(1.3, 0.8, Wc - 0.5, xb1 - 1.0, belt + 0.4, 0, "#3a3e47"), bx(0.2, 1.1, 1.1, xb1 - 1.8, belt + 1.0, Wc * 0.24, BLACK, -0.5));
-    if (open) P.push(bx(3.2, 1.0, W - 0.7, xb0 - 0.4, belt + 0.5, 0, "#4a4e57"), bx(0.5, 1.7, W - 0.9, xb0 + 1.4, belt + 0.8, 0, "#4a4e57"));   // folded roof behind the rear seat
     for (const s of [-1, 1]) {                                                                                                   // mirrors, door line, handle
       P.push(bx(0.55, 0.65, 0.55, xb1 - 0.5, belt + 0.95, s * (W / 2 + 0.3), BLACK));
-      const lx = open ? 0 : (wins.length ? wins[wins.length - 1][0] - 0.2 : xb1 - 1.8);
+      const lx = wins.length ? wins[wins.length - 1][0] - 0.2 : xb1 - 1.8;
       P.push(bx(0.07, belt - 0.9, 0.08, lx, (belt + ys) / 2 + 0.1, s * (W / 2 + 0.01), "#2a2c33"), bx(0.6, 0.15, 0.14, lx + 0.9, belt - 0.5, s * (W / 2 + 0.06), BLACK));
     }
-  }
-
-  // ---- pickup bed / flatbed with wooden sides and some cargo
-  if (kind === 3) {
-    const x0 = -7.5, x1 = -2.9, bl = x1 - x0, cx = (x0 + x1) / 2;
-    P.push(bx(bl, 0.2, W - 0.3, cx, 2.2, 0, "#7b4c2d"));
-    for (const s of [-1, 1]) P.push(bx(bl, 1.2, 0.4, cx, 2.8, s * (W / 2 - 0.35), color), bx(bl - 0.5, 0.75, 0.3, cx, 2.65, s * (W / 2 - 0.55), "#5e3a24"));
-    P.push(bx(0.4, 1.3, W - 0.3, x0, 2.8, 0, color), bx(0.4, 1.2, W - 0.3, x1, 2.8, 0, color));
-    P.push(bx(1.6, 1.4, 1.6, cx - 0.6, 3.0, 1.0, "#c23b3b"), bx(1.7, 0.2, 0.3, cx - 0.6, 3.0, 1.0, "#f2c14e"), bx(0.3, 1.5, 1.7, cx - 0.6, 3.0, 1.0, "#f2c14e"), bx(1.3, 1.1, 1.3, cx + 1.1, 2.85, -1.2, "#2d5f9a"), bx(1.4, 0.18, 0.3, cx + 1.1, 2.85, -1.2, SNOW));
   }
 
   // ---- bumpers, grille, sills, plates, lights
@@ -132,7 +120,6 @@ export function buildCar(kind: number): Car {
   }
   P.push(bx(0.12, 0.55, 1.6, L / 2 + 0.68, 0.95, 0, "#f4f6fa"), bx(0.12, 0.55, 1.6, -L / 2 - 0.62, 0.95, 0, "#f4f6fa"));
   const heads = [-1, 1].map((s) => new THREE.Vector3(L / 2 + 0.6, hy, s * hz)), tails = [-1, 1].map((s) => new THREE.Vector3(-L / 2 - 0.5, tailY, s * hz));
-  if (kind === 1 || kind === 5) P.push(paint(new THREE.TorusGeometry(0.95, 0.27, 6, 16).translate(L / 2 + 0.3, 2.2, 0), "#2f7a4f"), bx(0.2, 0.5, 0.5, L / 2 + 0.34, 1.35, 0, "#c23b3b"));   // wreath on the grille
 
   const mBody = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 45, specular: 0x555a62 });
   const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.38, depthWrite: false, shininess: 120, specular: 0xbbccee });   // clear enough to see the driver
