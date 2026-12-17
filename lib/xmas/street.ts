@@ -1110,7 +1110,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const hp = (x: number, y: number, z: number, o = new THREE.Vector3()) => o.set(x, y, z).applyMatrix4(hgC.matrixWorld);
     const roofY = (z: number) => H_ + 9.55 - 8.1 * Math.min(1, Math.abs(z) / 10.3) + 0.35;
     const headingTo = (ax: number, az: number) => { const d = hax.clone().multiplyScalar(ax).addScaledVector(haz, az); return Math.atan2(d.x, d.z); };
-    const SS = 1.05, SL = 4.4, AS = 0.85, MS = 0.75;   // Santa's size, half his length, the ambulance's and the medics' sizes
+    const SS = 0.8, SL = 3.35, AS = 0.85, MS = 0.75;   // Santa's size, half his length, the ambulance's and the medics' sizes
     const lerp = THREE.MathUtils.lerp, wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     // where Santa lands on the road, and the street coordinates (t along, off across) of that spot
     const LAND = hp(CHX > 0 ? 26 : -26, 2.1, 35), tS = (LAND.x - X0) * dir.x + (LAND.z - Z0) * dir.z, offS = (LAND.x - X0) * nrm.x + (LAND.z - Z0) * nrm.z, offM = offS + SL;
