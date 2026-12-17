@@ -1,141 +1,67 @@
-// Little low-poly cars for the winter street, modelled on the user's reference set: chunky boxy bodies, light-blue glass with the
-// seats showing through, thick black bumpers, dark slatted grilles, square headlights and small grey-hubbed wheels.
-// Cars face +x, up is +y, width runs along z. Seven models: pink convertible, yellow hatchback, red pickup, teal sedan and white pickup (the user's own 3D models,
-// see pinkCar.ts, yellowCar.ts, wagonTruck.ts, tealCar.ts and whitePickup.ts), plus the blue hatchback and the purple wagon, which are still built by hand below.
+// The cars on the winter street. All five are the user's own 3D models (see pinkCar.ts, yellowCar.ts, wagonTruck.ts, tealCar.ts and whitePickup.ts);
+// nothing is built by hand any more. Cars face +x, up is +y, width runs along z.
+// Every car can be repainted in any colour (car.recolor) and can have a different driver put at the wheel (car.seat), so the traffic
+// swaps both each time a car comes round again.
 import * as THREE from "three";
-import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildYellowHatch } from "./yellowCar";
 import { buildPinkConvertible } from "./pinkCar";
 import { buildWhitePickup } from "./whitePickup";
 import { buildTealCar } from "./tealCar";
 import { buildWagonTruck } from "./wagonTruck";
 import { addDriver, type DriverSpec } from "./driver";
-
-const paint = (g0: THREE.BufferGeometry, c: string) => {
-  const g = g0.index ? g0.toNonIndexed() : g0;
-  for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
-  g.clearGroups();
-  const k = new THREE.Color(c), n = g.getAttribute("position").count, a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
-  g.setAttribute("color", new THREE.BufferAttribute(a, 3));
-  return g;
-};
-const bx = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, rz = 0) => paint(new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z), c);
-const cyl = (r: number, h: number, x: number, y: number, z: number, c: string, axis: "x" | "y" | "z" = "y", seg = 14) => {
-  const g = new THREE.CylinderGeometry(r, r, h, seg); if (axis === "z") g.rotateX(Math.PI / 2); else if (axis === "x") g.rotateZ(Math.PI / 2);
-  return paint(g.translate(x, y, z), c);
-};
-const poly = (pts: number[][]) => { const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]); s.closePath(); return s; };
-/** a flat-sided slab of the silhouette, `depth` wide in total and centred on z; a small chamfer keeps the edges catching the light */
-const slab = (shape: THREE.Shape, depth: number, c: string, bev = 0.14, z = 0) => {
-  const d = Math.max(0.05, depth - 2 * bev);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: bev > 0, bevelSize: bev, bevelThickness: bev, bevelSegments: 1, curveSegments: 14 });
-  g.translate(0, 0, -d / 2 + z);
-  for (const k of Object.keys(g.attributes)) if (k !== "position") g.deleteAttribute(k);
-  return paint(toCreasedNormals(g, 0.5), c);
-};
-/** a thin box laid along the line (xa,ya)→(xb,yb) */
-const strut = (xa: number, ya: number, xb: number, yb: number, t: number, z: number, c: string, d = t) => paint(new THREE.BoxGeometry(Math.hypot(xb - xa, yb - ya), t, d).rotateZ(Math.atan2(yb - ya, xb - xa)).translate((xa + xb) / 2, (ya + yb) / 2, z), c);
+import type { Wobbly3D } from "./wobbly3d";
 
 export interface Car {
   g: THREE.Group; body: THREE.Group; wheels: THREE.Mesh[]; R: number; L: number; W: number;
   heads: THREE.Vector3[]; tails: THREE.Vector3[]; dispose: () => void;
+  lift?: number;                            // how far the body sits above the ground line (cars with bigger wheels ride higher)
+  recolor?: (hex: string) => void;          // repaint the bodywork; glass, tyres, lights and trim keep their colours
+  driver?: Wobbly3D; seat?: (w: Wobbly3D) => void;   // whoever is at the wheel, and a way to put somebody else there
 }
-export const CAR_KINDS = 7;
+export const CAR_KINDS = 5;   // 0 pink convertible, 1 yellow hatchback, 2 red pickup, 3 teal sedan, 4 white pickup
 
-interface Cfg { L: number; W: number; R: number; wF: number; wR: number; belt: number; color: string; top: number[][]; tailY: number }
-interface Cab { xb0: number; xr0: number; xr1: number; xb1: number; roof: number; wins: [number, number][]; seats: number[] }
-
-const BLACK = "#16171b", GREY = "#8d929c", SEAT = "#59606c", SNOW = "#f6f9ff";
-
-/** where each driver sits in the five models that are the user's own (the other two work it out from their cabin); heights are measured from the models */
-const MODEL_DRIVERS: Record<number, DriverSpec> = {
+// where each driver sits (in the body's own frame, so a raised body carries its driver with it): back position, side, window sill, size, and the middle of the steering wheel
+const DRIVERS: Record<number, DriverSpec> = {
   0: { x: 0.05, z: 1.42, sill: 3.26, s: 0.4, wx: 1.5, wy: 2.8, outfit: 4 },
   1: { x: 0.3, z: 1.45, sill: 3.41, s: 0.33, wx: 1.75, wy: 3.0, outfit: 2 },
-  3: { x: 1.3, z: 1.6, sill: 3.56, s: 0.37, wx: 2.75, wy: 3.05, outfit: 1 },
-  5: { x: 1.3, z: 1.6, sill: 3.39, s: 0.31, wx: 2.75, wy: 3.0, outfit: 0 },
-  6: { x: 2.95, z: 1.38, sill: 3.89, s: 0.32, wx: 4.24, wy: 3.33, outfit: 6 },
+  2: { x: 1.3, z: 1.6, sill: 3.56, s: 0.37, wx: 2.75, wy: 3.05, outfit: 1 },
+  3: { x: 1.3, z: 1.6, sill: 3.39, s: 0.31, wx: 2.75, wy: 3.0, outfit: 0 },
+  4: { x: 2.95, z: 1.38, sill: 3.89, s: 0.32, wx: 4.24, wy: 3.33, outfit: 6 },
 };
-const withDriver = <T extends Car>(car: T, d: DriverSpec): T => { addDriver(car, d); return car; };
+// the body-paint colours of each model (its main colour first, then the lighter and darker shades of it). Everything else stays as it is.
+const PAINT: Record<number, string[]> = {
+  0: ["#bf4cd6", "#9b76b4", "#5a2468"],
+  1: ["#f2b92e", "#dca72a"],
+  2: ["#7a0f0c", "#5a2420"],
+  3: ["#79dfd0", "#6daca7", "#5d7d7f", "#313f40"],
+  4: ["#e3e5e8"],
+};
+/** the colours the traffic picks from: a mix of bright, plain and dark car paints */
+export const CAR_COLOURS = ["#d6322e", "#2f6fd6", "#2c9a5a", "#f2b92e", "#ff8a2a", "#7a3cd8", "#e85aa6", "#1fb5a6", "#e3e5e8", "#2a2d35", "#98a1ab", "#8a1f3d", "#6fa8e0", "#a9d24a"];
+
+/** finds every vertex in the car's body meshes that has one of the paint colours and lets `recolor` swap them in place */
+function makePaintable(car: Car, hexes: string[]) {
+  const ref = hexes.map((h) => new THREE.Color(h)), hsl = ref.map((c) => c.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace));
+  const seen = new Set<THREE.BufferGeometry>(), groups: { a: THREE.BufferAttribute; ids: number[]; slot: number }[] = [];
+  car.body.traverse((o) => {
+    const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined; if (!g || seen.has(g)) return; seen.add(g);
+    const a = g.getAttribute("color") as THREE.BufferAttribute | undefined; if (!a) return;
+    const per = ref.map(() => [] as number[]);
+    for (let i = 0; i < a.count; i++) { const r = a.getX(i), gg = a.getY(i), b = a.getZ(i); for (let s = 0; s < ref.length; s++) if (Math.abs(r - ref[s].r) < 1e-3 && Math.abs(gg - ref[s].g) < 1e-3 && Math.abs(b - ref[s].b) < 1e-3) { per[s].push(i); break; } }
+    per.forEach((ids, slot) => { if (ids.length) groups.push({ a, ids, slot }); });
+  });
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  car.recolor = (hex) => {
+    const t = new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace), r0 = hsl[0];
+    // every shade keeps its lightness (and a little of its saturation) relative to the main colour, so the car stays shaded and detailed
+    const out = hsl.map((h) => new THREE.Color().setHSL(t.h, r0.s > 0.05 ? clamp(t.s * clamp(h.s / r0.s, 0.5, 1.3), 0, 1) : t.s, clamp(t.l * (h.l / r0.l), 0.03, 0.93), THREE.SRGBColorSpace));
+    for (const { a, ids, slot } of groups) { const c = out[slot]; for (const i of ids) a.setXYZ(i, c.r, c.g, c.b); a.needsUpdate = true; }
+  };
+}
 
 export function buildCar(kind: number): Car {
-  if (kind === 0) return withDriver(buildPinkConvertible(), MODEL_DRIVERS[0]);   // five of the cars are the user's own 3D models; the blue hatchback and the purple wagon are still built by hand below
-  if (kind === 1) return withDriver(buildYellowHatch(), MODEL_DRIVERS[1]);
-  if (kind === 3) return withDriver(buildWagonTruck(), MODEL_DRIVERS[3]);
-  if (kind === 5) return withDriver(buildTealCar(), MODEL_DRIVERS[5]);
-  if (kind === 6) return withDriver(buildWhitePickup(), MODEL_DRIVERS[6]);
-  const P: THREE.BufferGeometry[] = [], GL: THREE.BufferGeometry[] = [], LT: THREE.BufferGeometry[] = [];
-  const glass = "#a8d4ec", ys = 0.7;
-  // ---- the two hand-built models (kinds 0, 1, 3, 5 and 6 are the user's 3D models above)
-  const CF: Record<number, [Cfg, Cab]> = {
-    2: [{ L: 12.4, W: 5.6, R: 1.0, wF: 4.0, wR: -3.8, belt: 2.9, color: "#4aa8e8", tailY: 2.3, top: [[-6.2, 2.9], [2.5, 2.9], [6.2, 2.3]] }, { xb0: -5.2, xr0: -4.5, xr1: 0.5, xb1: 2.3, roof: 5.5, wins: [[-4.2, -1.1], [-0.7, 1.8]], seats: [-0.2, -2.9] }],
-    4: [{ L: 15.4, W: 6.2, R: 1.15, wF: 5.0, wR: -5.0, belt: 3.1, color: "#7a3cd8", tailY: 2.5, top: [[-7.7, 3.1], [3.7, 3.1], [7.7, 2.5]] }, { xb0: -7.0, xr0: -6.8, xr1: 2.0, xb1: 3.7, roof: 5.9, wins: [[-6.4, -4.0], [-3.6, -0.9], [-0.5, 2.7]], seats: [0.3, -2.4, -5.0] }],
-  };
-  const [cf, cb] = CF[kind];
-  const { L, W, R, wF, wR, belt, color, top, tailY } = cf, Wc = W - 0.7;
-
-  // ---- lower body with wheel arches
-  {
-    const sh = new THREE.Shape(), ar = R + 0.45;
-    sh.moveTo(-L / 2, ys); for (const [x, y] of top) sh.lineTo(x, y);
-    sh.lineTo(L / 2, ys + 0.2);
-    sh.lineTo(wF + ar, ys); sh.absarc(wF, ys, ar, 0, Math.PI, false); sh.lineTo(wR + ar, ys); sh.absarc(wR, ys, ar, 0, Math.PI, false); sh.lineTo(-L / 2, ys);
-    P.push(slab(sh, W, color, 0.16));
-  }
-
-  // ---- cabin: roof, pillars, glass, and the seats you can see inside
-  {
-    const { xb0, xr0, xr1, xb1, roof, wins, seats } = cb, hr = roof - belt, xRear = (y: number) => xb0 + ((xr0 - xb0) * (y - belt)) / hr, xFront = (y: number) => xb1 + ((xr1 - xb1) * (y - belt)) / hr;
-    const zc = Wc / 2;
-    for (const s of [-1, 1]) P.push(strut(xb1, belt, xr1, roof, 0.55, s * zc, color));                                           // A pillars
-    P.push(bx(xr1 - xr0 + 0.7, 0.42, W - 0.3, (xr0 + xr1) / 2, roof - 0.2, 0, color), bx(xr1 - xr0 - 0.2, 0.26, W - 1.6, (xr0 + xr1) / 2, roof + 0.1, 0, SNOW));
-    for (const s of [-1, 1]) P.push(strut(xb0, belt, xr0, roof, 0.8, s * zc, color));                                         // C pillars
-    for (let i = 0; i + 1 < wins.length; i++) for (const s of [-1, 1]) P.push(bx(0.55, hr, 0.5, (wins[i][1] + wins[i + 1][0]) / 2, belt + hr / 2, s * zc, color));   // B pillars
-    GL.push(strut(xb0 + 0.12, belt + 0.3, xr0 + 0.12, roof - 0.3, 0.14, 0, glass, Wc - 1.2));                                  // rear glass
-    const yb = belt + 0.3, yt = roof - 0.45;
-    for (const [a, b] of wins) for (const s of [-1, 1]) {                                                                      // side windows
-      const lt = Math.max(a, xRear(yt) + 0.5), rt = Math.min(b, xFront(yt) - 0.35);
-      GL.push(slab(poly([[a, yb], [b, yb], [rt, yt], [lt, yt]]), 0.14, glass, 0, s * (zc - 0.02)));
-    }
-    GL.push(strut(xb1 - 0.1, belt + 0.3, xr1 - 0.05, roof - 0.35, 0.14, 0, glass, Wc - 0.95));                                   // windscreen
-    for (const x of seats) for (const s of [-1, 1]) P.push(bx(1.8, 0.7, 1.8, x, belt + 0.35, s * Wc * 0.24, SEAT), bx(0.55, 1.8, 1.8, x - 0.8, belt + 1.4, s * Wc * 0.24, SEAT));
-    P.push(bx(1.3, 0.8, Wc - 0.5, xb1 - 1.0, belt + 0.4, 0, "#3a3e47"), bx(0.2, 1.1, 1.1, xb1 - 1.8, belt + 1.0, Wc * 0.24, BLACK, -0.5));
-    for (const s of [-1, 1]) {                                                                                                   // mirrors, door line, handle
-      P.push(bx(0.55, 0.65, 0.55, xb1 - 0.5, belt + 0.95, s * (W / 2 + 0.3), BLACK));
-      const lx = wins.length ? wins[wins.length - 1][0] - 0.2 : xb1 - 1.8;
-      P.push(bx(0.07, belt - 0.9, 0.08, lx, (belt + ys) / 2 + 0.1, s * (W / 2 + 0.01), "#2a2c33"), bx(0.6, 0.15, 0.14, lx + 0.9, belt - 0.5, s * (W / 2 + 0.06), BLACK));
-    }
-  }
-
-  // ---- bumpers, grille, sills, plates, lights
-  const hz = W / 2 - 0.95, hy = 2.25;
-  P.push(bx(1.1, 1.05, W + 0.15, L / 2 + 0.1, 0.95, 0, BLACK), bx(1.1, 1.0, W + 0.15, -L / 2 - 0.05, 0.95, 0, BLACK));
-  P.push(bx(0.3, 1.15, W * 0.52, L / 2 + 0.02, 2.2, 0, "#23252c"));
-  for (let k = 0; k < 4; k++) P.push(bx(0.34, 0.1, W * 0.5, L / 2 + 0.05, 1.8 + k * 0.28, 0, "#4a4e58"));
-  for (const s of [-1, 1]) {
-    P.push(bx(L * 0.5, 0.32, 0.12, (wF + wR) / 2, ys + 0.22, s * (W / 2 + 0.03), GREY));
-    P.push(bx(0.4, 1.15, 1.35, L / 2 - 0.02, hy, s * hz, "#2a2c33"));
-    LT.push(bx(0.2, 0.85, 1.05, L / 2 + 0.17, hy, s * hz, "#f6edcf"), bx(0.2, 0.32, 0.6, L / 2 + 0.17, 1.65, s * hz, "#ffb347"));
-    LT.push(bx(0.2, 0.6, 1.2, -L / 2 - 0.12, tailY, s * hz, "#ff2a2a"));
-  }
-  P.push(bx(0.12, 0.55, 1.6, L / 2 + 0.68, 0.95, 0, "#f4f6fa"), bx(0.12, 0.55, 1.6, -L / 2 - 0.62, 0.95, 0, "#f4f6fa"));
-  const heads = [-1, 1].map((s) => new THREE.Vector3(L / 2 + 0.6, hy, s * hz)), tails = [-1, 1].map((s) => new THREE.Vector3(-L / 2 - 0.5, tailY, s * hz));
-
-  const mBody = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 45, specular: 0x555a62 });
-  const mGlass = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.38, depthWrite: false, shininess: 120, specular: 0xbbccee });   // clear enough to see the driver
-  const mLight = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const mWheel = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 25, specular: 0x222222 });
-  const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
-  const geos: THREE.BufferGeometry[] = [];
-  const mk = (gs: THREE.BufferGeometry[], mat: THREE.Material, order = 0) => { const geo = mergeGeometries(gs, false)!; geos.push(geo); const m = new THREE.Mesh(geo, mat); m.renderOrder = order; body.add(m); return m; };
-  mk(P, mBody); mk(LT, mLight); mk(GL, mGlass, 2);
-
-  // ---- small wheels: black tyre, grey hub, dark centre cap
-  const WG: THREE.BufferGeometry[] = [cyl(R, 1.0, 0, 0, 0, "#17181c", "z", 14), cyl(R * 0.56, 1.08, 0, 0, 0, "#b9bec8", "z", 12), cyl(R * 0.22, 1.14, 0, 0, 0, "#4a4e58", "z", 8)];
-  const wGeo = mergeGeometries(WG, false)!; geos.push(wGeo);
-  const wheels: THREE.Mesh[] = [];
-  for (const x of [wF, wR]) for (const s of [-1, 1]) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, s * (W / 2 - 0.65)); g.add(w); wheels.push(w); }
-  const car: Car = { g, body, wheels, R, L, W, heads, tails, dispose: () => { geos.forEach((x) => x.dispose()); [mBody, mGlass, mLight, mWheel].forEach((m) => m.dispose()); } };
-  // the driver sits on the right-hand side at the front seat; the head and shoulders fill the windows, sized to the height of the glass
-  return withDriver(car, { x: cb.seats[0], z: Wc * 0.24, sill: belt, s: Math.min(0.45, (cb.roof - belt - 0.35) / 5.2), wx: cb.xb1 - 1.8, wy: belt + 1.0, outfit: kind + 1 });
+  const car = [buildPinkConvertible, buildYellowHatch, buildWagonTruck, buildTealCar, buildWhitePickup][kind % CAR_KINDS]();
+  addDriver(car, DRIVERS[kind % CAR_KINDS]);
+  makePaintable(car, PAINT[kind % CAR_KINDS]);
+  return car;
 }

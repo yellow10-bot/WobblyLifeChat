@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Wobbly3D, WINTER, SANTA } from "./wobbly3d";
-import { buildCar, CAR_KINDS, type Car } from "./cars";
+import { buildCar, CAR_KINDS, CAR_COLOURS, type Car } from "./cars";
+import { DriverBank } from "./driver";
 
 declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmasSantaTest?: boolean; __xmas?: unknown } }
 
@@ -161,7 +162,8 @@ class Walker {
   clock = 0; until = 0; phase = 0; speed = 0; wave = 0; look = 0; lookT = 0; lookNext = 0; gest = 0; gestNext = 0; mates = 0; trips = 0; lookDir = 1; seed: number;
   route: RP[] = []; cross = false; waitT = 0; clearT = 0; browseT = 0; browseFace = 0; browsing = -1; curSpot = -1; retSlot = -1; commuter = false; regular = false;
   progP: RP | null = null; progBest = 0; progT = 0; progTry = 0;
-  constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(WSC); }
+  pace = 0.86 + Math.random() * 0.28;       // everybody strolls at their own speed
+  constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(WSC); this.phase = Math.random() * 6.28; }
 }
 
 const GROUPS = [42, 84, 126, 168, 210];           // centres along the street, each midway between two lamp posts
@@ -671,6 +673,13 @@ export function startStreet(mount: HTMLElement): () => void {
     interface Fx { heads: THREE.Sprite[]; tails: THREE.Sprite[]; pool: THREE.Mesh }
     interface Veh { m: Car; t: number; v: number; vPrev: number; dirn: 1 | -1; lane: number; vMax: number; ph: number }
     const vehs: Veh[] = [], carFx = new Map<Car, Fx>(), pool: Car[] = [];
+    const bank = new DriverBank(), paintOf = new Map<Car, string>(); disposables.push({ dispose: () => bank.dispose() } as unknown as THREE.Material);
+    /** a car going out on the road gets a different driver and a different paint colour from the ones on the road now (and from its own last time) */
+    const dress = (m: Car) => {
+      const inUse = new Set([...vehs.filter((o) => o.m !== m).map((o) => paintOf.get(o.m)), paintOf.get(m)]);
+      const opts = CAR_COLOURS.filter((h) => !inUse.has(h)), hex = opts[Math.floor(Math.random() * opts.length)] ?? CAR_COLOURS[0];
+      paintOf.set(m, hex); m.recolor?.(hex); bank.swap(m);
+    };
     {
       for (let k = 0; k < CAR_KINDS; k++) {       // every model is built once; the traffic picks from this pool and swaps cars as they come round again
         const m = buildCar(k); disposables.push({ dispose: m.dispose } as unknown as THREE.Material);
@@ -680,15 +689,15 @@ export function startStreet(mount: HTMLElement): () => void {
         const poolM = new THREE.Mesh(pgeo, pmat); poolM.position.set(m.L / 2 + 12, 0.1, 0); m.g.add(poolM); disposables.push(pmat, pgeo);
         carFx.set(m, { heads, tails, pool: poolM }); m.g.visible = false; sc.add(m.g); pool.push(m);
       }
-      const n = low ? 3 : 4, order = [3, 0, 6, 1, 4, 5, 2];
+      const n = low ? 3 : 4, order = [2, 0, 4, 1, 3];
       for (let i = 0; i < n; i++) {
-        const dn: 1 | -1 = i % 2 ? -1 : 1, m = pool[order[i]]; m.g.visible = true;
+        const dn: 1 | -1 = i % 2 ? -1 : 1, m = pool[order[i]]; m.g.visible = true; dress(m);
         vehs.push({ m, t: T_MIN + (T_MAX - T_MIN) * ((Math.floor(i / 2) + 0.35 + (i % 2) * 0.1) / Math.ceil(n / 2)), v: 0, vPrev: 0, dirn: dn, lane: dn > 0 ? LANE_NEAR : LANE_FAR, vMax: 20 + (i % 3) * 3, ph: i * 1.7 });
       }
     }
     const swapCar = (c: Veh) => {                 // a car that has driven off comes back as a different model
       const free = pool.filter((m) => !vehs.some((o) => o.m === m)); if (!free.length) return;
-      c.m.g.visible = false; c.m = free[Math.floor(Math.random() * free.length)]; c.m.g.visible = true;
+      c.m.g.visible = false; c.m = free[Math.floor(Math.random() * free.length)]; dress(c.m); c.m.g.visible = true;
     };
     const roadClear = () => vehs.every((c) => { const d = (CT - c.t) * c.dirn; return !(d > -16 && d < 80); });
     const tickCars = (dt: number, time: number) => {
@@ -703,7 +712,7 @@ export function startStreet(mount: HTMLElement): () => void {
         const p = at(c.t, c.lane), g = c.m.g; g.position.set(p.x, 0.06, p.z); g.rotation.y = carYaw + (c.dirn < 0 ? Math.PI : 0);
         for (const w of c.m.wheels) w.rotation.z -= (c.v * dt) / c.m.R;
         const acc = dt > 0 ? (c.v - c.vPrev) / dt : 0; c.vPrev = c.v;
-        const b = c.m.body; b.rotation.z += (Math.max(-0.05, Math.min(0.03, acc * 0.0035)) - b.rotation.z) * Math.min(1, dt * 6); b.position.y = Math.sin(time * 11 + c.ph) * 0.03 * Math.min(1, c.v / 10);
+        const b = c.m.body; b.rotation.z += (Math.max(-0.05, Math.min(0.03, acc * 0.0035)) - b.rotation.z) * Math.min(1, dt * 6); b.position.y = (c.m.lift ?? 0) + Math.sin(time * 11 + c.ph) * 0.03 * Math.min(1, c.v / 10);
         const braking = acc < -2 ? 0.45 : 0;
         const fx = carFx.get(c.m)!; for (const h of fx.heads) (h.material as THREE.SpriteMaterial).opacity = nk * 0.95; for (const tl of fx.tails) (tl.material as THREE.SpriteMaterial).opacity = 0.22 + nk * 0.45 + braking;
         (fx.pool.material as THREE.MeshBasicMaterial).opacity = nk * 0.5;
@@ -753,7 +762,7 @@ export function startStreet(mount: HTMLElement): () => void {
       k.route = [...(k.curSpot >= 0 ? fromSpot(k.curSpot) : []), ...toSpot(b, 9 + Math.random() * 9)]; k.mode = "go";
     };
     const finishRoute = (k: Walker) => {
-      if (k.retSlot >= 0) { k.slot = k.retSlot; k.retSlot = -1; k.mode = "idle"; k.clock = 0; k.until = (9 + (k.i % 3) * 2.5) / CALM; k.trips++; k.wantHeading = slots[k.slot].face; k.wave = 1; k.cross = false; }
+      if (k.retSlot >= 0) { k.slot = k.retSlot; k.retSlot = -1; k.mode = "idle"; k.clock = 0; k.until = rng(7, 17) / CALM; k.trips++; k.wantHeading = slots[k.slot].face; k.wave = 1; k.cross = false; }
       else if (k.regular) planNext(k);
       else { k.mode = "idle"; k.clock = 0; k.until = 6; }
     };
@@ -839,17 +848,20 @@ export function startStreet(mount: HTMLElement): () => void {
         if (k.progTry === 1 && !k.cross && detour(WR + 0.12)) return;
         if (stopHere) { k.x = p.x; k.z = p.z; } else { if (p.uncross) k.cross = false; k.route.shift(); return; }
       }
-      k.wantHeading = Math.atan2(dx, dz);
-      if (d < (stopHere ? 0.3 : 0.9)) {
+      // a lazy weave on the long stretches (never on the crosswalk or when arriving), so nobody walks a ruler-straight line
+      const wob = !stopHere && !k.cross && d > 3 ? Math.sin(k.clock * 0.8 + k.seed * 2.1) * 0.1 * Math.min(1, d / 9) : 0, cw = Math.cos(wob), sw0 = Math.sin(wob);
+      const ux = (dx / d) * cw + (dz / d) * sw0, uz = -(dx / d) * sw0 + (dz / d) * cw;
+      k.wantHeading = Math.atan2(ux, uz);
+      if (d < (stopHere ? 0.3 : p.nav ? 1.25 : 0.9)) {
         k.route.shift(); if (p.uncross) k.cross = false;
         if (p.wait) { k.mode = "wait"; k.waitT = 0; k.clearT = 0; k.browseFace = p.face ?? k.heading; k.wantHeading = k.browseFace; return; }
         if (p.browse !== undefined) { k.mode = "browse"; k.browseT = p.browse; k.browseFace = p.face ?? k.heading; k.browsing = p.spot ?? -1; const v = p.spot !== undefined ? vendBy.get(shopSpots[p.spot].si) : undefined; if (v) v.cust = k; return; }
         if (!k.route.length) finishRoute(k);
         return;
       }
-      const sp = stopHere ? Math.min(WALK, d * 1.4 + 0.6) : WALK;
-      k.speed += (sp - k.speed) * Math.min(1, dt * 2.2);
-      k.x += (dx / d) * k.speed * dt; k.z += (dz / d) * k.speed * dt; k.phase += k.speed * dt * 1.5;
+      const top = WALK * k.pace, sp = (stopHere ? Math.min(top, d * 1.4 + 0.6) : top) * Math.max(0.2, 1 - Math.abs(wrap(k.wantHeading - k.heading)) / 1.4);   // slows down for a sharp turn
+      k.speed += (sp - k.speed) * Math.min(1, dt * 1.7);
+      k.x += ux * k.speed * dt; k.z += uz * k.speed * dt; k.phase += k.speed * dt * 1.5;
     };
 
     crowd.filter((k) => k.regular).forEach((k, n) => {       // regulars start out already at a stall
@@ -860,6 +872,15 @@ export function startStreet(mount: HTMLElement): () => void {
     // keep Wobblys out of sign poles, lamp posts and stalls: anything that ends up inside one is pushed out and slides on around it, the way it was heading
     const avoid = (k: Walker, dt: number) => {
       let hit = false, nx = 0, nz = 0;
+      for (const o of crowd) {                                         // Wobblys give each other room: they ease apart and both step to their own right, so two walking towards each other pass instead of walking through
+        if (o === k || !o.w.root.visible) continue;
+        const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
+        const d = Math.hypot(dx, dz), m = 2.7; if (d >= m) continue;
+        const moving = k.speed > 0.3 || o.speed > 0.3; if (!moving) continue;
+        const u = d > 1e-4 ? 1 / d : 0, pen = (m - d) / m, ex = d > 1e-4 ? dx * u : Math.cos(k.i), ez = d > 1e-4 ? dz * u : Math.sin(k.i);
+        k.x += ex * pen * 5.5 * dt; k.z += ez * pen * 5.5 * dt;
+        if (k.speed > 0.3) { k.x += Math.cos(k.heading) * pen * 3.5 * dt; k.z -= Math.sin(k.heading) * pen * 3.5 * dt; }
+      }
       for (const o of poles) {
         const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
         const d = Math.hypot(dx, dz), m = o.r + WR; if (d >= m) continue;
@@ -904,19 +925,20 @@ export function startStreet(mount: HTMLElement): () => void {
         if (Math.abs(wrap(k.wantHeading - k.heading)) < 0.08) { k.mode = "walk"; k.clock = 0; }
       } else if (k.mode === "walk") {
         const tg = slots[k.target], dx = tg.x - k.x, dz = tg.z - k.z, d = Math.hypot(dx, dz);
-        k.wantHeading = Math.atan2(dx, dz);
-        if (d < 0.25) { k.mode = "idle"; k.slot = k.target; k.clock = 0; k.until = (9 + (k.i % 3) * 2.5) / CALM; k.trips++; k.wantHeading = tg.face; k.wave = 1; }
+        const wob = d > 3 ? Math.sin(k.clock * 0.8 + k.seed * 2.1) * 0.1 * Math.min(1, d / 9) : 0, ux = (dx / d) * Math.cos(wob) + (dz / d) * Math.sin(wob), uz = -(dx / d) * Math.sin(wob) + (dz / d) * Math.cos(wob);
+        k.wantHeading = Math.atan2(ux, uz);
+        if (d < 0.25) { k.mode = "idle"; k.slot = k.target; k.clock = 0; k.until = rng(7, 17) / CALM; k.trips++; k.wantHeading = tg.face; k.wave = 1; }
         else {
-          const sp = Math.min(WALK, d * 1.4 + 0.5);
-          k.speed += (sp - k.speed) * Math.min(1, dt * 2.2);
-          k.x += (dx / d) * k.speed * dt; k.z += (dz / d) * k.speed * dt;
+          const sp = Math.min(WALK * k.pace, d * 1.4 + 0.5) * Math.max(0.2, 1 - Math.abs(wrap(k.wantHeading - k.heading)) / 1.4);
+          k.speed += (sp - k.speed) * Math.min(1, dt * 1.7);
+          k.x += ux * k.speed * dt; k.z += uz * k.speed * dt;
           k.phase += k.speed * dt * 1.5;
         }
       } else {
         k.speed += (0 - k.speed) * Math.min(1, dt * 3);
         if (k.speed < 0.05) k.speed = 0;
       }
-      k.heading += wrap(k.wantHeading - k.heading) * Math.min(1, dt * (k.mode === "walk" || k.mode === "go" ? 3 : 2.2));
+      { const rate = k.mode === "walk" || k.mode === "go" ? 3 : 2.2, cap = 4.5 * dt; k.heading += Math.max(-cap, Math.min(cap, wrap(k.wantHeading - k.heading) * Math.min(1, dt * rate))); }   // eases round, never snaps
       avoid(k, dt);
       // ---- idle chat: turn toward whoever shares the group
       if (k.mode === "idle") {
@@ -950,7 +972,7 @@ export function startStreet(mount: HTMLElement): () => void {
       w.arms[0].rotation.x = a0x; w.arms[0].rotation.z = a0z; w.arms[1].rotation.x = a1x; w.arms[1].rotation.z = a1z;
       w.head.rotation.y = hy; w.head.rotation.x = hx;
       w.body.position.y = baseBodyY + Math.abs(sw) * 0.36 * walkAmt + breath * 0.1 * (1 - walkAmt);
-      w.body.rotation.z = sw * 0.05 * walkAmt; w.body.rotation.x = 0.04 * walkAmt;
+      w.body.rotation.z = sw * 0.05 * walkAmt; w.body.rotation.x = 0.04 * walkAmt + k.speed * 0.006; w.body.rotation.y = Math.cos(k.phase) * 0.09 * walkAmt; w.head.rotation.y -= w.body.rotation.y * 0.8;   // a little twist of the shoulders with each step, the head stays calmer
       w.root.position.set(k.x, sideLift((k.x - X0) * nrm.x + (k.z - Z0) * nrm.z) * SW_H, k.z);
       w.root.rotation.y = k.heading;
     };

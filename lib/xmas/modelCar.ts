@@ -22,6 +22,9 @@ export interface ModelCfg {
   wheel: { x: number; y: number; z: number };     // the middle of the steering wheel
   dash: { x: number; y: number; w: number; h: number; d: number };   // a dark block under the windscreen
   heads: [number, number, number][]; tails: [number, number, number][];
+  tubs?: { x: number; y: number; z: number; r: number; len: number; flat: number; color: string }[];   // rounded wheel tubs over the wheel openings in a pickup bed (a cylinder along z, flattened to `flat` of its height)
+  plates?: { x: number; y: number; z: number; w: number; h: number; d: number; color: string }[];   // flat boxes in body colours that fill holes in the model (the floor around a bed's wheel tubs)
+  lift?: number;           // how far the whole body (not the wheels) sits above where the model has it: bigger wheels need the car raised by the difference
   lampBoxes?: { x: number; y: number; z: number; w: number; h: number; d: number; color: string }[];   // extra unlit lamps (tail lights) added on top of the model
 }
 
@@ -75,10 +78,22 @@ export function buildModelCar(cfg: ModelCfg): Car {
   const cb = cfg.cabin, ds = cfg.dash;
   const gFloor = mergeGeometries([box(cb.x1 - cb.x0, 0.1, cb.w, (cb.x0 + cb.x1) / 2, cfg.floor - 0.05, 0), box(ds.w, ds.h, ds.d, ds.x, ds.y, 0)].map(strip), false)!;
   const mSeat = new THREE.MeshPhongMaterial({ color: "#454a55", flatShading: true, shininess: 12, specular: 0x222222 }), mFloor = new THREE.MeshPhongMaterial({ color: "#26282e", flatShading: true, shininess: 5 });
-  const body = new THREE.Group(), g = new THREE.Group(); g.add(body);
+  const body = new THREE.Group(), g = new THREE.Group(), lift = cfg.lift ?? 0; body.position.y = lift; g.add(body);
+  const tubGeos = (cfg.tubs ?? []).map((t) => {
+    const q = new THREE.CylinderGeometry(t.r, t.r, t.len, 16).rotateX(Math.PI / 2).scale(1, t.flat, 1).translate(t.x, t.y, t.z).toNonIndexed(), k = new THREE.Color(t.color), n = q.getAttribute("position").count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
+    q.deleteAttribute("uv"); q.setAttribute("color", new THREE.BufferAttribute(a, 3)); return q;
+  });
+  const plateGeos = (cfg.plates ?? []).map((b) => {
+    const q = new THREE.BoxGeometry(b.w, b.h, b.d).translate(b.x, b.y, b.z).toNonIndexed(), k = new THREE.Color(b.color), n = q.getAttribute("position").count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
+    q.deleteAttribute("uv"); q.setAttribute("color", new THREE.BufferAttribute(a, 3)); return q;
+  });
+  const gTubs = tubGeos.length || plateGeos.length ? mergeGeometries([...tubGeos, ...plateGeos], false)! : null;
   const mBodyMesh = new THREE.Mesh(gBody, mBody), mLiningMesh = new THREE.Mesh(gBody, mLining), mGlassMesh = new THREE.Mesh(gGlass, mGlass);
   mGlassMesh.renderOrder = 2;
   body.add(mBodyMesh, mLiningMesh, mGlassMesh, new THREE.Mesh(gLamps, mLight), new THREE.Mesh(gSeats, mSeat), new THREE.Mesh(gFloor, mFloor));
+  if (gTubs) body.add(new THREE.Mesh(gTubs, mBody));
 
   // ---- wheels: black tyre, light hub, dark cap, so they can spin on their own
   const disc = (r: number, h: number, hex: string, seg: number) => {
@@ -91,9 +106,9 @@ export function buildModelCar(cfg: ModelCfg): Car {
   const wheels: THREE.Mesh[] = [];
   for (const x of cfg.wheelX) for (const z of cfg.wheelZ) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, z); g.add(w); wheels.push(w); }
 
-  const v3 = (a: [number, number, number]) => new THREE.Vector3(a[0], a[1], a[2]);
+  const v3 = (a: [number, number, number]) => new THREE.Vector3(a[0], a[1] + lift, a[2]);
   return {
-    g, body, wheels, R, L: cfg.L, W: cfg.W, heads: cfg.heads.map(v3), tails: cfg.tails.map(v3),
-    dispose: () => { [gBody, gGlass, gLamps, gSeats, gFloor, wGeo].forEach((x) => x.dispose()); [mBody, mGlass, mLining, mLight, mSeat, mFloor, mWheel].forEach((m) => m.dispose()); },
+    g, body, wheels, R, L: cfg.L, W: cfg.W, lift, heads: cfg.heads.map(v3), tails: cfg.tails.map(v3),
+    dispose: () => { [gBody, gGlass, gLamps, gSeats, gFloor, wGeo, ...(gTubs ? [gTubs] : [])].forEach((x) => x.dispose()); [mBody, mGlass, mLining, mLight, mSeat, mFloor, mWheel].forEach((m) => m.dispose()); },
   };
 }
