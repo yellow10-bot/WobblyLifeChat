@@ -11,15 +11,19 @@ import { Avatar, Confirm, Menu, Modal, Prompt, rememberWobbly, wobName } from "@
 import ProfileEditor from "@/components/ProfileEditor";
 import { deleteChat, removeMember, renameChat } from "@/lib/chatActions";
 
-type Person = { user_id: string; joined_at?: string; profiles: { username: string; display_name: string | null; is_admin: boolean; created_at?: string; wobbly?: string | null } | null };
-type Msg = { id: number; user_id: string; body: string; image_path: string | null; created_at: string; profiles: { username: string; display_name: string | null; is_admin: boolean; wobbly?: string | null } | null };
+type Person = { user_id: string; joined_at?: string; profiles: { username: string; display_name: string | null; is_admin: boolean; role_title?: string | null; created_at?: string; wobbly?: string | null } | null };
+type Msg = { id: number; user_id: string; body: string; image_path: string | null; created_at: string; profiles: { username: string; display_name: string | null; is_admin: boolean; role_title?: string | null; wobbly?: string | null } | null };
 
 const nm = (p?: { username: string; display_name: string | null } | null) => p?.display_name || p?.username || "?";
 
-const Badge = ({ on }: { on?: boolean }) =>
+const Badge = ({ on, role }: { on?: boolean; role?: string | null }) =>
   on ? (
     <span title="Admin" style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 6, background: "var(--accent)", color: "#fff", fontSize: 10, fontWeight: 700, letterSpacing: ".05em" }}>
       🛡️ ADMIN
+    </span>
+  ) : role ? (
+    <span title={role} style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 6, background: "#2f9e6e", color: "#fff", fontSize: 10, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase" }}>
+      🧪 {role}
     </span>
   ) : null;
 
@@ -63,9 +67,9 @@ export default function ChatPage() {
       setChat(c);
       setState("member");
       const [m, p, r, rx] = await Promise.all([
-        supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles!messages_user_id_fkey(username,display_name,is_admin,wobbly)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
-        supabase.from("chat_members").select("user_id,joined_at,profiles(username,display_name,is_admin,created_at,wobbly)").eq("chat_id", id),
-        supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin,wobbly)").eq("chat_id", id),
+        supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles!messages_user_id_fkey(username,display_name,is_admin,role_title,wobbly)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
+        supabase.from("chat_members").select("user_id,joined_at,profiles(username,display_name,is_admin,role_title,created_at,wobbly)").eq("chat_id", id),
+        supabase.from("join_requests").select("user_id,profiles(username,display_name,is_admin,role_title,wobbly)").eq("chat_id", id),
         supabase.from("message_reactions").select("message_id,user_id,emoji").eq("chat_id", id),
       ]);
       // remember the colours people picked before anything draws an avatar
@@ -289,7 +293,7 @@ export default function ChatPage() {
             <div key={m.id} className={`msgrow ${m.user_id === me ? "me" : ""}`}>
               <Avatar name={m.profiles?.username} size={34} />
               <div className="bubble">
-                <b style={{ color: m.user_id === me ? "var(--accent)" : "var(--mute)", fontSize: 13 }}>{nm(m.profiles)}<Badge on={m.profiles?.is_admin} /></b>
+                <b style={{ color: m.user_id === me ? "var(--accent)" : "var(--mute)", fontSize: 13 }}>{nm(m.profiles)}<Badge on={m.profiles?.is_admin} role={m.profiles?.role_title} /></b>
                 {m.image_path && (urls[m.image_path] ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img className="pic" loading="lazy" src={urls[m.image_path]} alt="" onClick={() => window.open(urls[m.image_path!], "_blank")} onLoad={() => endRef.current?.scrollIntoView({ block: "end" })} />
@@ -355,7 +359,7 @@ export default function ChatPage() {
               <span className="nm">
                 {nm(p.profiles)}
                 {p.user_id === chat?.owner_id ? " 👑" : ""}
-                <Badge on={p.profiles?.is_admin} />
+                <Badge on={p.profiles?.is_admin} role={p.profiles?.role_title} />
               </span>
               <Menu
                 label={`Options for ${nm(p.profiles)}`}
@@ -437,11 +441,11 @@ export default function ChatPage() {
           <Modal onClose={() => setDlg(null)}>
             <div className="profile">
               <Avatar name={who?.username} size={96} />
-              <div className="big">{nm(who)}<Badge on={who?.is_admin} /></div>
+              <div className="big">{nm(who)}<Badge on={who?.is_admin} role={who?.role_title} /></div>
               <div className="mute">@{who?.username}</div>
               <dl>
                 <dt>Wobbly</dt><dd style={{ textTransform: "capitalize" }}>{wobName(who?.username)}</dd>
-                <dt>Role here</dt><dd>{p.user_id === chat?.owner_id ? "👑 Owner" : who?.is_admin ? "🛡️ Admin" : "Member"}</dd>
+                <dt>Role here</dt><dd>{p.user_id === chat?.owner_id ? "👑 Owner" : who?.is_admin ? "🛡️ Admin" : who?.role_title ? `🧪 ${who.role_title}` : "Member"}</dd>
                 <dt>In this chat since</dt><dd>{fmt(p.joined_at)}</dd>
                 <dt>Account made</dt><dd>{fmt(who?.created_at)}</dd>
                 <dt>Recent messages</dt><dd>{count}</dd>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import Themed from "@/components/Themed";
-import { Avatar, Confirm, Menu, Prompt } from "@/components/ui";
+import { Avatar, Confirm, Menu, Modal, Prompt } from "@/components/ui";
 import ProfileEditor from "@/components/ProfileEditor";
 import { deleteChat, leaveChat, renameChat } from "@/lib/chatActions";
 
@@ -23,6 +23,8 @@ export default function Chats() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  const [role, setRole] = useState("");
+  const [roleNew, setRoleNew] = useState(false);
   const [editing, setEditing] = useState(false);
   const [dlg, setDlg] = useState<null | { k: "rename" | "delete" | "leave"; c: Chat }>(null);
   const [newPw, setNewPw] = useState("");
@@ -55,12 +57,14 @@ export default function Chats() {
     load();
     supabase
       .from("profiles")
-      .select("username,display_name,is_admin")
+      .select("username,display_name,is_admin,role_title,role_seen")
       .eq("id", uid)
       .single()
       .then(({ data }) => {
         setUsername(data?.display_name || data?.username || "");
         setIsAdmin(!!data?.is_admin);
+        setRole(data?.role_title || "");
+        setRoleNew(!!data?.role_title && data?.role_seen === false);
       });
     const ch = supabase
       .channel(`my-chats-${Math.random().toString(36).slice(2)}`)
@@ -130,6 +134,17 @@ export default function Chats() {
   return (
     <div className="page">
       <Themed area="lobby" />
+      {roleNew && (
+        <Modal onClose={() => { setRoleNew(false); void supabase.rpc("ack_role"); }}>
+          <h2>🧪 You're official!</h2>
+          <div className="mute" style={{ fontSize: 14 }}>
+            You've been named the <b>{role}</b> of EloWobblio's Chat Room. Thanks for testing it — your badge now shows next to your name.
+          </div>
+          <div className="row" style={{ justifyContent: "flex-end", marginTop: 6 }}>
+            <button onClick={() => { setRoleNew(false); void supabase.rpc("ack_role"); }}>Awesome!</button>
+          </div>
+        </Modal>
+      )}
       {editing && <ProfileEditor userId={session.user.id} onClose={() => setEditing(false)} onSaved={() => {}} />}
       <div className="top">
         <h1>Your chats</h1>
@@ -138,6 +153,11 @@ export default function Chats() {
         {isAdmin && (
           <span title="Admin" style={{ padding: "1px 6px", borderRadius: 6, background: "var(--accent)", color: "#fff", fontSize: 10, fontWeight: 700, letterSpacing: ".05em" }}>
             🛡️ ADMIN
+          </span>
+        )}
+        {role && !isAdmin && (
+          <span title={role} style={{ padding: "1px 6px", borderRadius: 6, background: "#2f9e6e", color: "#fff", fontSize: 10, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase" }}>
+            🧪 {role}
           </span>
         )}
         <button
