@@ -315,6 +315,19 @@ export class Wobbly3D {
     this.gait = true;
   }
 
+  private LIM: number[] | null = null; private LIM2: number[] | null = null; private limOn = false; private limStep = 0;
+  /** A pose that changes in a single frame (sitting -> tumbling, lying -> sitting up) would snap; call this once a frame after the pose is set and before finish() and every
+   *  shoulder, hip, pelvis and head angle is only allowed to move `rate` radians a second, so a jump glides instead. Ordinary motion is far slower than that and passes untouched. */
+  limit(dt = 1 / 60, rate = 14) {
+    const J = [this.body, this.head, this.arms[0], this.arms[1], this.legs[0], this.legs[1]], step = rate * clamp(dt, 0.001, 0.1);
+    this.limOn = true; this.limStep = step;
+    if (!this.LIM) { this.LIM = []; for (const b of J) this.LIM.push(b.rotation.x, b.rotation.y, b.rotation.z); return; }
+    const L = this.LIM;
+    J.forEach((b, i) => { const r = b.rotation; L[i * 3] += clamp(r.x - L[i * 3], -step, step); L[i * 3 + 1] += clamp(r.y - L[i * 3 + 1], -step, step); L[i * 3 + 2] += clamp(r.z - L[i * 3 + 2], -step, step); r.set(L[i * 3], L[i * 3 + 1], L[i * 3 + 2]); });
+  }
+  /** forget the last pose (after the figure was put somewhere else on purpose) */
+  resetLimit() { this.LIM = null; this.LIM2 = null; }
+
   /** Call once a frame after every joint you want has been set by hand (and after walk()). It bends the elbows, wrists, knees, ankles and the spine to suit,
    *  and adds a little follow-through: forearms and hands trail a swinging arm, the chest lags a turning body. */
   finish(dt = 1 / 60) {
@@ -353,5 +366,11 @@ export class Wobbly3D {
     }
     this.twistT = 0;
     this.gait = false;
+    if (this.limOn) {   // the elbows, wrists, knees and ankles that were just worked out also glide when a rule switches on or off (sitting -> standing folds the knee away over a moment, not in a frame)
+      this.limOn = false;
+      const J = [this.forearms[0], this.forearms[1], this.hands[0], this.hands[1], this.shins[0], this.shins[1], this.feet[0], this.feet[1]], step = this.limStep * 1.3;
+      if (!this.LIM2) this.LIM2 = J.map((b) => b.rotation.x);
+      else { const L = this.LIM2; J.forEach((b, i) => { L[i] += clamp(b.rotation.x - L[i], -step, step); b.rotation.x = L[i]; }); }
+    }
   }
 }
