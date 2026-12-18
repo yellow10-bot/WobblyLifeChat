@@ -38,7 +38,7 @@ export function buildAmbulance(glow: THREE.Texture) {
   ];
   for (const s of [-1, 1]) {
     B.push(box(3.4, 2.1, 0.15, 5.6, 6.4, s * 3.95, G));                               // cab side windows
-    B.push(box(0.9, 3.2, 0.14, -2.8, 7.3, s * 4.04, R), box(3.2, 0.9, 0.14, -2.8, 7.3, s * 4.04, R));   // red cross
+    B.push(box(0.6, 2.1, 0.14, -7.5, 7.3, s * 4.04, R), box(2.1, 0.6, 0.14, -7.5, 7.3, s * 4.04, R));   // red cross
     B.push(box(0.5, 0.9, 0.5, 8.6, 3.6, s * 2.9, "#fff1c0"));                          // head lamps
     B.push(box(0.4, 0.9, 0.6, REAR - 0.1, 3.6, s * 3.3, "#d6322e"));                   // tail lamps
   }
@@ -69,12 +69,14 @@ export function buildAmbulance(glow: THREE.Texture) {
   const gl = (c: number, x: number, z: number) => { const m = new THREE.SpriteMaterial({ map: glow, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const s = new THREE.Sprite(m); s.position.set(x, 8.3, z); s.scale.set(11, 11, 1); g.add(s); dispose.push(m); return m; };
   const gr = gl(0xff3030, 5.2, 1.2), gb = gl(0x3070ff, 5.2, -1.2);
   dispose.push(lg, redM, blueM, bar.geometry, bar.material as THREE.Material);
-  // the code: small, grey, like a unit number
-  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 128; const c2 = cv.getContext("2d")!;
-  c2.textAlign = "center"; c2.textBaseline = "middle"; c2.fillStyle = "#7d8798"; c2.font = "bold 54px monospace"; c2.fillText(CODE_SHOWN, 256, 66);
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const tm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }), tg = new THREE.PlaneGeometry(8.4, 2.1);
-  for (const s of [-1, 1]) { const p = new THREE.Mesh(tg, tm); p.position.set(-4.6, 3.55, s * 4.06); if (s < 0) p.rotation.y = Math.PI; g.add(p); }
+  // the code: stencilled in two lines in the white above the red stripe, like a unit number
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 256; const c2 = cv.getContext("2d")!;
+  c2.textAlign = "center"; c2.textBaseline = "middle"; c2.fillStyle = "#5a6578"; c2.font = "bold 112px monospace";
+  const half = Math.floor(CODE_SHOWN.length / 2) + 0; const l1 = CODE_SHOWN.slice(0, 4), l2 = CODE_SHOWN.slice(5);
+  void half; c2.fillText(l1, 256, 68); c2.fillText(l2, 256, 190);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const tm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }), tg = new THREE.PlaneGeometry(8.2, 4.1);
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(tg, tm); p.position.set(-1.9, 7.4, s * 4.06); if (s < 0) p.rotation.y = Math.PI; g.add(p); }
   dispose.push(tex, tm, tg);
   /** flash the lights: on = 0..1 strength */
   const flash = (t: number, on: number) => {

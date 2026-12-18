@@ -709,7 +709,7 @@ export function startStreet(mount: HTMLElement): () => void {
       for (const c of vehs) {
         let target = c.vMax;
         for (const o of vehs) { if (o === c || o.dirn !== c.dirn) continue; const gap = (o.t - c.t) * c.dirn - (o.m.L + c.m.L) / 2; if (gap > -2 && gap < 36) target = Math.min(target, Math.max(0, (gap - 9) * 1.3)); }
-        if (codeHalt.on) { const dS = (codeHalt.t - 14 * c.dirn - c.t) * c.dirn - c.m.L / 2; if (dS > -3) target = Math.min(target, Math.max(0, dS - 1.5) * 1.6); }
+        if (codeHalt.on) { const dS = (codeHalt.t - (c.dirn < 0 ? 32 : 20) * c.dirn - c.t) * c.dirn - c.m.L / 2; if (dS > -3) target = Math.min(target, Math.max(0, dS - 1.5) * 1.6); }
         if (pedOn) { const dStop = (CT - c.t) * c.dirn - c.m.L / 2 - 6; if (dStop > -3 && dStop < 55) target = Math.min(target, Math.max(0, dStop - 1.5) * 1.1); }
         c.v += Math.max((codeHalt.on ? -40 : -18) * dt, Math.min(6 * dt, target - c.v)); if (c.v < 0.05 && target === 0) c.v = 0;
         c.t += c.dirn * c.v * dt;
@@ -1101,7 +1101,7 @@ export function startStreet(mount: HTMLElement): () => void {
 
     // ---------------- the secret-code visit (Dec 20-30): Santa tumbles onto a roof with a bag, hops down the chimney, climbs out, waves, falls onto the street,
     // an ambulance drifts in, the crew loads him, and the code is on the parked ambulance
-    const CODE_OFFSET = 14, CODE_PERIOD = 150, CODE_DUR = 74, CH = 2, CHX = CH % 2 === 0 ? -9 : 9, CHZ = 2.2, FLUE = H_ + 16.5, LX = CHX > 0 ? CHX - 15 : CHX + 15, LZ = 5.5, XS = 4;
+    const CODE_OFFSET = 14, CODE_PERIOD = 150, CODE_DUR = 74, CH = 1, CHX = CH % 2 === 0 ? -9 : 9, CHZ = 2.2, FLUE = H_ + 16.5, LX = CHX > 0 ? CHX + 4.5 : CHX - 4.5, LZ = 5.5, XS = LX + (CHX > 0 ? 4 : -4);
     const T_TIP = 29, T_HIT = 31.2, T_SIT = 34, T_AMB = 37.5, VA = 75, D0 = 71, DB = 1.9, STOP = T_AMB + (330 - D0) / VA + DB;
     const codeOn = () => !!window.__xmasCodeTest || codeSeason();
     const codeM = (t: number) => { if (!codeOn() || t < CODE_OFFSET) return -1; const m = (t - CODE_OFFSET) % CODE_PERIOD; return m < CODE_DUR ? m : -1; };
@@ -1110,14 +1110,13 @@ export function startStreet(mount: HTMLElement): () => void {
     const hp = (x: number, y: number, z: number, o = new THREE.Vector3()) => o.set(x, y, z).applyMatrix4(hgC.matrixWorld);
     const roofY = (z: number) => H_ + 9.55 - 8.1 * Math.min(1, Math.abs(z) / 10.3) + 0.35;
     const headingTo = (ax: number, az: number) => { const d = hax.clone().multiplyScalar(ax).addScaledVector(haz, az); return Math.atan2(d.x, d.z); };
-    const SS = WSC, SL = 2.1, AS = 0.85, MS = 0.75;   // Santa's size, half his length, the ambulance's and the medics' sizes
+    const SS = WSC, SL = 2.1, AS = 0.75, MS = WSC;   // Santa's size, half his length, the ambulance's and the medics' sizes
     const lerp = THREE.MathUtils.lerp, wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     // where Santa lands on the road, and the street coordinates (t along, off across) of that spot
-    const LAND = hp(CHX > 0 ? 26 : -26, 2.1, 35), tS = (LAND.x - X0) * dir.x + (LAND.z - Z0) * dir.z, offS = (LAND.x - X0) * nrm.x + (LAND.z - Z0) * nrm.z, offM = offS + SL;
-    const tEnd = tS + 25, offEnd = 44, tDoor = tEnd - 8.5 * AS;
+    const LAND = hp(CHX > 0 ? -3 : 3, 2.1, 41), tS = (LAND.x - X0) * dir.x + (LAND.z - Z0) * dir.z, offS = (LAND.x - X0) * nrm.x + (LAND.z - Z0) * nrm.z, offM = offS + SL;
+    const offEnd = offM, tDoor = tS + 7, tEnd = tDoor + 8.5 * AS;
     const sPos = (t: number, off: number, y = 0, o = new THREE.Vector3()) => { const p = at(t, off); return o.set(p.x, y, p.z); };
     codeHalt.t = tS;
-    sPos(tS + 14, 60, 21, camBlend.pos); sPos(tS + 12, 40, 3, camBlend.look); camBlend.fov = 58;
     // Santa's brown bag (on his back)
     const bag = new THREE.Group();
     { const bm = new THREE.MeshLambertMaterial({ color: 0x8a5a2e }), bt = new THREE.MeshLambertMaterial({ color: 0x5a3a1c });
@@ -1158,13 +1157,13 @@ export function startStreet(mount: HTMLElement): () => void {
     const aim = (a: Wobbly3D, dx: number, dz: number) => { a.root.rotation.y = Math.atan2(dx, dz); };
     const stride = (a: Wobbly3D, ph: number, k = 1) => { a.legs[0].rotation.x = Math.sin(ph) * 0.7 * k; a.legs[1].rotation.x = -Math.sin(ph) * 0.7 * k; a.arms[0].rotation.x = -Math.sin(ph) * 0.5 * k; a.arms[1].rotation.x = Math.sin(ph) * 0.5 * k; a.arms[0].rotation.z = 0.3; a.arms[1].rotation.z = -0.3; };
     const tickCode = (t: number, m: number) => {
-      codeWas = true; camBlend.k = 0;   // the camera stays where it is sleigh.scale.setScalar(2.6); santa.root.rotation.order = "YXZ";
+      codeWas = true; camBlend.k = 0; sleigh.scale.setScalar(1.7); santa.root.rotation.order = "YXZ";   // the camera stays where it is
       // ---- the sleigh: glides in, hovers while Santa slips out, then leaves
       sleigh.visible = m < 18;
       if (sleigh.visible) {
-        let lx = XS, ly = 46 + Math.sin(t * 1.3) * 1.2, lz = -8, noseUp = 0;
-        if (m < 6) { const u = 1 - (1 - m / 6) ** 3; lx = XS + 150 * (1 - u); ly = 46 + 17 * (1 - u); lz = -8 + 24 * (1 - u); }
-        else if (m > 10.5) { const u = (m - 10.5) / 7.5; lx = XS - u * u * 240; ly = 46 + u * u * 22; noseUp = u * 0.25; }
+        let lx = XS, ly = 40 + Math.sin(t * 1.3) * 1.2, lz = -14, noseUp = 0;
+        if (m < 6) { const u = 1 - (1 - m / 6) ** 3; lx = XS + 150 * (1 - u); ly = 40 + 17 * (1 - u); lz = -14 + 24 * (1 - u); }
+        else if (m > 10.5) { const u = (m - 10.5) / 7.5; lx = XS - u * u * 240; ly = 40 + u * u * 22; noseUp = u * 0.25; }
         hp(lx, ly, lz, sleigh.position);
         sleigh.rotation.y = -Math.atan2(-hax.z, -hax.x); sleigh.rotation.z = Math.sin(t * 1.6) * 0.04 + noseUp; sleigh.rotation.x = Math.sin(t * 1.1) * 0.05;
         const fast = m < 6 || m > 10.5;
@@ -1260,7 +1259,7 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       // ---- the crack in the road appears when he lands
       { const hit = m >= T_HIT && m < STOP + 19; crack.visible = hit; const mat = crack.userData.mat as THREE.MeshBasicMaterial; mat.opacity = hit ? Math.min(0.85, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + 17)) / 2)) : 0;
-        crack.position.set(0, 0, 0); const cp = sPos(tS, offM, 0.12); crack.position.copy(cp); crack.rotation.y = headingTo(0, 1); crack.scale.setScalar(Math.min(1, 0.25 + (m - T_HIT) * 3)); }
+        crack.position.set(0, 0, 0); const cp = sPos(tS, offM, 0.12); crack.position.copy(cp); crack.rotation.y = headingTo(0, 1); crack.scale.setScalar(0.5 * Math.min(1, 0.25 + (m - T_HIT) * 3)); }
       if (m >= T_HIT && m < T_HIT + 0.1 && t - lastDust > 1) { lastDust = t; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; puff(sPos(tS, offM, 0.3, V1), t, Math.cos(a) * 5, Math.sin(a) * 5, 5); } }
       // ---- the cars stop while he lies there
       codeHalt.on = m >= T_TIP && m < STOP + 19;
@@ -1290,8 +1289,8 @@ export function startStreet(mount: HTMLElement): () => void {
         const crew = (md: Wobbly3D, side: number, t0: number, start: THREE.Vector3, via: THREE.Vector3 | null, camSide: boolean) => {
           if (s < t0 || s >= 17.2) { md.root.visible = false; return; }
           md.root.visible = true;
-          const stationAt = sPos(tS + side * 3.4, offM, 0, new THREE.Vector3());                     // where he waits beside Santa
-          const hold = sPos(ct, co, 0, new THREE.Vector3()).addScaledVector(lat, side * 3.9);        // where he holds the stretcher once it is up
+          const stationAt = sPos(tS + side * 3.0, offM, 0, new THREE.Vector3());                     // where he waits beside Santa
+          const hold = sPos(ct, co, 0, new THREE.Vector3()).addScaledVector(lat, side * 2.7);        // where he holds the stretcher once it is up
           const sideNow = side * (rot > 0.5 ? 1 : 1);
           void sideNow;
           const go = (a: THREE.Vector3, b: THREE.Vector3, u: number) => { md.root.position.lerpVectors(a, b, Math.min(1, Math.max(0, u))); aim(md, b.x - a.x, b.z - a.z); stride(md, t * 9, u > 0 && u < 1 ? 1 : 0); };
@@ -1308,8 +1307,8 @@ export function startStreet(mount: HTMLElement): () => void {
           void camSide;
         };
         const cabCam = aW(4.2, 5.6), cabFar = aW(4.2, -5.6);
-        crew(medics[0], -1, 0.5, cabCam, sPos(tS - 3.4, 50, 0, new THREE.Vector3()), true);        // gets out on the camera side, goes round the head end
-        crew(medics[1], 1, 1.2, cabFar, null, false);                                              // gets out on the far side
+        crew(medics[0], -1, 0.5, cabCam, sPos(tS + 9, offM + 6.2, 0, new THREE.Vector3()), true);        // gets out on the camera side, goes round the head end
+        crew(medics[1], 1, 1.2, cabFar, sPos(tS + 9, offM - 6.2, 0, new THREE.Vector3()), false);                                              // gets out on the far side
       }
     };
     let fallY = 0, lastFlakeT = 0;
