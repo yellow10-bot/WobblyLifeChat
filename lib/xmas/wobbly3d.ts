@@ -64,13 +64,45 @@ const add = (L: Piece[], g: THREE.BufferGeometry, c: string, gloss = false, band
 
 const matM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const matG = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x555555 });
-function mesh(L: Piece[]): THREE.Group {
-  const out = new THREE.Group();
-  for (const gloss of [false, true]) {
-    const gs = L.filter((p) => !!p.gloss === gloss).map((p) => (p.g.index ? p.g.toNonIndexed() : p.g));
-    if (gs.length) out.add(new THREE.Mesh(mergeGeometries(gs, false)!, gloss ? matG : matM));
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+/** smooth 0..1 ramp from e0 to e1 (e0 may be larger than e1) */
+const ss = (e0: number, e1: number, x: number) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+
+// ---------------------------------------------------------------- the skeleton
+// bones, in the order the skinned body refers to them
+const BI = { body: 0, chest: 1, leg: [2, 5], shin: [3, 6], foot: [4, 7], arm: [8, 11], fore: [9, 12], hand: [10, 13] };
+type Infl = [number, number][];
+/** writes the bone weights of every vertex of g (positions are in the part's own space) */
+function skin(g: THREE.BufferGeometry, f: (x: number, y: number, z: number) => Infl) {
+  const p = g.getAttribute("position"), n = p.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const inf = f(p.getX(i), p.getY(i), p.getZ(i)).filter((e) => e[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    let s = 0; for (const e of inf) s += e[1];
+    inf.forEach((e, k) => { si[i * 4 + k] = e[0]; sw[i * 4 + k] = e[1] / s; });
   }
-  return out;
+  g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+}
+/** thigh, shin and foot. The knee sits at y -1.5 and the ankle at -2.55 (leg space, hip at the origin); `foot` pieces turn with the ankle as one stiff boot */
+const legWeights = (i: number, foot: boolean) => (_x: number, y: number): Infl => {
+  const wf = foot ? ss(-2.0, -2.3, y) : ss(-2.25, -2.85, y), ws = (1 - wf) * ss(-1.15, -1.85, y);
+  return [[BI.leg[i], 1 - wf - ws], [BI.shin[i], ws], [BI.foot[i], wf]];
+};
+/** upper arm, forearm and hand: elbow at y -1.65, wrist at -2.85 (arm space, shoulder at the origin); `hand` pieces (the mitten) turn with the wrist as one */
+const armWeights = (i: number, hand: boolean) => (_x: number, y: number): Infl => {
+  const wh = hand ? 1 : ss(-2.6, -3.05, y), wf = (1 - wh) * ss(-1.3, -2.0, y);
+  return [[BI.arm[i], 1 - wh - wf], [BI.fore[i], wf], [BI.hand[i], wh]];
+};
+/** the body: the waist (y 0.6) blends the pelvis into the chest, and below it the coat skirt follows the thigh on its own side, so a coat swings with every step and rides up when he sits */
+const torsoWeights = (x: number, y: number): Infl => {
+  const wc = ss(0.1, 1.1, y), f = 0.62 * ss(-0.15, -1.75, y) * (1 - wc), tr = ss(-0.9, 0.9, x);
+  return [[BI.chest, wc], [BI.body, (1 - wc) * (1 - f)], [BI.leg[0], (1 - wc) * f * (1 - tr)], [BI.leg[1], (1 - wc) * f * tr]];
+};
+
+const indexed = (g: THREE.BufferGeometry) => { if (!g.index) { const n = g.getAttribute("position").count, a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = i; g.setIndex(new THREE.BufferAttribute(a, 1)); } return g; };
+/** one merged geometry from the matte pieces, one from the glossy ones */
+function merge(L: Piece[]): [THREE.BufferGeometry | null, THREE.BufferGeometry | null] {
+  const m = (gloss: boolean) => { const gs = L.filter((p) => !!p.gloss === gloss).map((p) => indexed(p.g)); const g = gs.length ? mergeGeometries(gs, false)! : null; if (g) g.userData.shared = true; return g; };
+  return [m(false), m(true)];
 }
 const shade = (c: string, k: number) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 /** fluffy trims and poms used to be roughened with random jitter; they are smooth now (kept as a pass-through so the trims read as clean rounds) */
@@ -89,68 +121,12 @@ function tube(path: (u: number) => THREE.Vector3, rad: (u: number) => number, nS
 const ring = (rx: number, rz: number, y: number, r: number) => { const m = (rx + rz) / 2; return X(new THREE.TorusGeometry(1, r / m, 10, 44).rotateX(Math.PI / 2), 0, y, 0, rx, m, rz); };
 const fluff = (rx: number, tube2: number, rz: number, y: number, amt = 0.1, sy = 1) => jit(X(new THREE.TorusGeometry(1, tube2, 8, 40).rotateX(Math.PI / 2), 0, y, 0, rx, sy, rz), amt);
 
-export class Wobbly3D {
-  root = new THREE.Group(); body = new THREE.Group(); head = new THREE.Group();
-  arms: THREE.Group[] = []; legs: THREE.Group[] = []; tail: THREE.Group[] = [];
-  constructor(public o: Outfit) {
-    const sk = SKIN[o.skin], R = this.root;
-    // legs
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group(); g.position.set(s * 0.85, 3.0, 0);
-      const L = pcs(); add(L, new THREE.CapsuleGeometry(0.6, 2.61, 6, 14).translate(0, -1.03, 0), sk);
-      add(L, surf(-2.25, 1.0, [[-3, 0.77], [1, 0.77]], 1), o.pants, false, o.tights ? { c2: o.tights, f: (_x, y) => Math.floor((y + 3) / 0.42) % 2 === 0 } : undefined);
-      const cuff = o.coat.kind === "wool" ? 0.86 : 0.82;
-      add(L, surf(-3.0, -2.2, [[-3, 0.84], [-2.4, 0.84], [-2.2, cuff + 0.08]], 1), o.boots);
-      add(L, ell(0.82, 0.58, 1.34, 0, -2.62, 0.4), o.boots);
-      if (o.furBoots) add(L, fluff(0.92, 0.26, 0.92, -2.3, 0.08), "#f4f6fa");
-      if (o.coat.kind === "parka") add(L, X(new THREE.TorusGeometry(1, 0.2, 8, 24).rotateX(Math.PI / 2), 0, -2.2, 0, 0.92, 1, 0.92), "#f1ead9"); add(L, ell(0.86, 0.22, 1.38, 0, -2.92, 0.4), "#1d1d22");
-      g.add(mesh(L)); R.add(g); this.legs.push(g);
-    }
-    R.add(this.body); this.body.position.set(0, 3.3, 0);
-    // torso + coat
-    const T = pcs(); add(T, ell(1.78, 1.98, 1.55, 0, 0.48, 0), sk);
-    const k = o.coat.kind, c = o.coat.color, tr = o.trim;
-    if (k === "puffer" || k === "parka") {
-      // rounded, marshmallow-like: a fat belly that tapers to a rolled hem (no straight tube)
-      const hemY = k === "parka" ? -2.2 : -1.55;
-      const tab = k === "parka" ? [[hemY, 2.5], [-1.2, 2.28], [0, 2.1], [1.0, 2.0], [1.8, 1.7], [2.3, 1.35], [2.55, 1.15]] : [[hemY, 2.1], [-1.0, 2.1], [0, 2.2], [1.0, 2.04], [1.8, 1.64], [2.3, 1.32], [2.55, 1.15]];
-      add(T, surf(hemY, 2.55, tab, 0.88, undefined, 30, 48), c);   // one smooth rounded shape, no quilting
-      const hr = tab[0][1];
-      if (k === "parka" && tr) add(T, jit(ring(hr * 0.97, hr * 0.86, hemY + 0.14, 0.27), 0.07), tr); else add(T, ring(hr * 0.97, hr * 0.85, hemY + 0.14, 0.26), shade(c, 0.92));
-      add(T, ring(1.3, 1.18, 2.45, 0.4), c);      // chunky rolled collar
-      if (k === "parka") add(T, X(new THREE.TorusGeometry(1, 0.13, 8, 40).rotateX(Math.PI / 2), 0, -0.15, 0, 2.12, 1, 1.9), o.belt || "#d9cfb8");
-    } else if (k === "wool") {
-      // an A-line bell coat: flares at the hem, either with a fluffy trim or a scalloped edge
-      const wg = surf(-2.7, 2.5, [[-2.7, 2.85], [-1.6, 2.36], [0, 1.98], [1.0, 1.9], [1.8, 1.72], [2.3, 1.4], [2.5, 1.2]], 0.86, undefined, 30, 48);
-      add(T, wg, c);
-      if (tr) add(T, jit(ring(2.8, 2.46, -2.55, 0.3), 0.08), tr);
-      add(T, X(new THREE.TorusGeometry(1, 0.15, 8, 40).rotateX(Math.PI / 2), 0, -0.6, 0, 2.1, 1, 1.82), o.belt || "#2a2e38");
-      add(T, ell(0.5, 0.42, 0.16, 0, -0.6, 1.86), "#e3b23c", true);   // just the belt and its buckle
-      if (tr) add(T, jit(ring(1.4, 1.26, 2.45, 0.3), 0.06), tr); else add(T, ring(1.3, 1.16, 2.45, 0.32), shade(c, 0.9));
-    } else {
-      // a plain sweater: a round belly with a rolled hem and neck
-      const tab = [[-1.5, 2.1], [-0.7, 2.14], [0.4, 2.05], [1.4, 1.8], [2.0, 1.55], [2.3, 1.3], [2.55, 1.15]];
-      add(T, surf(-1.5, 2.55, tab, 0.88, undefined, 30, 48), c);
-      add(T, ring(1.92, 1.7, -1.38, 0.3), shade(c, 0.94));
-      add(T, ring(1.28, 1.16, 2.45, 0.4), c);
-    }
-    const torso = mesh(T); torso.scale.set(0.76, 1, 0.8); this.body.add(torso);
-    // a shoulder yoke: one wide, flat ellipsoid across the upper chest in the coat colour. It runs from the collar down to the top of each sleeve, so the shoulders grow out of the body in one smooth slope instead of a ball stuck on the side
-    const Y = pcs(); add(Y, ell(1.98, 0.9, 0.95, 0, 1.62, 0), c); this.body.add(mesh(Y));
-    // arms (+ sleeves + mittens)
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group(); g.position.set(s * 1.62, 1.9, 0);
-      const A = pcs(); add(A, new THREE.CapsuleGeometry(0.46, 2.9, 6, 14).translate(0, -1.85, 0), sk);
-      const puff = k === "puffer" || k === "parka", rS = puff ? 0.62 : 0.57, sh = -0.34;
-      // the sleeve tube ends exactly at the equator of the shoulder cap, so the top is one rounded shape (no open rim, no flat top); the cap sits low and close to the body so the shoulder slopes down from the neck instead of standing up like a pad
-      add(A, surf(-2.7, sh, [[-2.7, rS - 0.08], [-1.7, rS + 0.02], [sh, rS]], 1, undefined, 16, 32), c);
-      add(A, ell(rS, rS * 0.95, rS, 0, sh, 0), c);
-      if (tr) add(A, jit(ring(0.62, 0.62, -2.62, 0.2), 0.05), tr); else add(A, ring(0.6, 0.6, -2.65, 0.18), k === "knit" ? shade(c, 0.94) : "#2a2e38");
-      add(A, ring(0.55, 0.55, -2.95, 0.13), shade(o.mittens, 0.8)); add(A, ell(0.64, 0.84, 0.6, 0, -3.4, 0), o.mittens); add(A, ell(0.24, 0.38, 0.24, -s * 0.5, -3.05, 0.22), o.mittens);
-      g.add(mesh(A)); this.body.add(g); this.arms.push(g);
-    }
-    // head + face + hat
-    this.head.position.set(0, 1.9, 0); this.body.add(this.head);
+
+// ---------------------------------------------------------------- building the body (once per outfit: every Wobbly in the same outfit shares the geometry)
+interface Built { body: [THREE.BufferGeometry | null, THREE.BufferGeometry | null]; head: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] }
+const CACHE = new Map<string, Built>();
+
+function buildHead(o: Outfit, sk: string): Piece[] {
     const H = pcs(), hy = 2.35;
     const skull = ell(2.86, 2.6, 2.55, 0, hy, 0); { const p = skull.getAttribute("position"); for (let i = 0; i < p.count; i++) if (p.getY(i) < hy) p.setY(i, hy + (p.getY(i) - hy) * 0.8); skull.computeVertexNormals(); }
     add(H, skull, sk, true);
@@ -202,10 +178,180 @@ export class Wobbly3D {
       const arc = Math.PI * 1.4, fr = new THREE.TorusGeometry(1, 0.27, 10, 48, arc).rotateZ(Math.PI / 2 - arc / 2);
       add(H, jit(X(fr, 0, hy - 0.05, 0.42, 3.05, 2.95, 1.9), 0.1), h.fur);
     }
-    this.head.add(mesh(H));
+    return H;
+}
+
+/** the skinned body: legs, torso with its coat, arms and mittens, all in one shared space (feet at y 0) with bone weights */
+function buildBody(o: Outfit, legs: boolean): Piece[] {
+  const sk = SKIN[o.skin], BODY: Piece[] = [];
+  const part = (L: Piece[], at: [number, number, number], w: (x: number, y: number, z: number) => Infl) => { for (const p of L) { skin(p.g, w); p.g.translate(at[0], at[1], at[2]); BODY.push(p); } };
+  // legs: pants, boots and the stiff foot
+  if (legs) for (const s of [-1, 1]) {
+    const i = s < 0 ? 0 : 1, L = pcs(), F = pcs();
+    add(L, surf(-2.25, 1.0, [[-3, 0.77], [1, 0.77]], 1, undefined, 22, 30), o.pants, false, o.tights ? { c2: o.tights, f: (_x, y) => Math.floor((y + 3) / 0.42) % 2 === 0 } : undefined);
+    const cuff = o.coat.kind === "wool" ? 0.86 : 0.82;
+    add(L, surf(-3.0, -2.2, [[-3, 0.84], [-2.4, 0.84], [-2.2, cuff + 0.08]], 1, undefined, 8, 30), o.boots);
+    add(F, ell(0.82, 0.58, 1.34, 0, -2.62, 0.4), o.boots);
+    if (o.furBoots) add(L, fluff(0.92, 0.26, 0.92, -2.3, 0.08), "#f4f6fa");
+    if (o.coat.kind === "parka") add(L, X(new THREE.TorusGeometry(1, 0.2, 8, 24).rotateX(Math.PI / 2), 0, -2.2, 0, 0.92, 1, 0.92), "#f1ead9");
+    add(F, ell(0.86, 0.22, 1.38, 0, -2.92, 0.4), "#1d1d22");
+    part(L, [s * 0.85, 3.0, 0], legWeights(i, false)); part(F, [s * 0.85, 3.0, 0], legWeights(i, true));
   }
+  // torso + coat
+  const T = pcs(); add(T, ell(1.78, 1.98, 1.55, 0, 0.48, 0), sk);
+  const k = o.coat.kind, c = o.coat.color, tr = o.trim;
+  if (k === "puffer" || k === "parka") {
+    // rounded, marshmallow-like: a fat belly that tapers to a rolled hem (no straight tube)
+    const hemY = k === "parka" ? -2.2 : -1.55;
+    const tab = k === "parka" ? [[hemY, 2.5], [-1.2, 2.28], [0, 2.1], [1.0, 2.0], [1.8, 1.7], [2.3, 1.35], [2.55, 1.15]] : [[hemY, 2.1], [-1.0, 2.1], [0, 2.2], [1.0, 2.04], [1.8, 1.64], [2.3, 1.32], [2.55, 1.15]];
+    add(T, surf(hemY, 2.55, tab, 0.88, undefined, 30, 48), c);   // one smooth rounded shape, no quilting
+    const hr = tab[0][1];
+    if (k === "parka" && tr) add(T, jit(ring(hr * 0.97, hr * 0.86, hemY + 0.14, 0.27), 0.07), tr); else add(T, ring(hr * 0.97, hr * 0.85, hemY + 0.14, 0.26), shade(c, 0.92));
+    add(T, ring(1.3, 1.18, 2.45, 0.4), c);      // chunky rolled collar
+    if (k === "parka") add(T, X(new THREE.TorusGeometry(1, 0.13, 8, 40).rotateX(Math.PI / 2), 0, -0.15, 0, 2.12, 1, 1.9), o.belt || "#d9cfb8");
+  } else if (k === "wool") {
+    // an A-line bell coat: flares at the hem, either with a fluffy trim or a scalloped edge
+    const wg = surf(-2.7, 2.5, [[-2.7, 2.85], [-1.6, 2.36], [0, 1.98], [1.0, 1.9], [1.8, 1.72], [2.3, 1.4], [2.5, 1.2]], 0.86, undefined, 30, 48);
+    add(T, wg, c);
+    if (tr) add(T, jit(ring(2.8, 2.46, -2.55, 0.3), 0.08), tr);
+    add(T, X(new THREE.TorusGeometry(1, 0.15, 8, 40).rotateX(Math.PI / 2), 0, -0.6, 0, 2.1, 1, 1.82), o.belt || "#2a2e38");
+    add(T, ell(0.5, 0.42, 0.16, 0, -0.6, 1.86), "#e3b23c", true);   // just the belt and its buckle
+    if (tr) add(T, jit(ring(1.4, 1.26, 2.45, 0.3), 0.06), tr); else add(T, ring(1.3, 1.16, 2.45, 0.32), shade(c, 0.9));
+  } else {
+    // a plain sweater: a round belly with a rolled hem and neck
+    const tab = [[-1.5, 2.1], [-0.7, 2.14], [0.4, 2.05], [1.4, 1.8], [2.0, 1.55], [2.3, 1.3], [2.55, 1.15]];
+    add(T, surf(-1.5, 2.55, tab, 0.88, undefined, 30, 48), c);
+    add(T, ring(1.92, 1.7, -1.38, 0.3), shade(c, 0.94));
+    add(T, ring(1.28, 1.16, 2.45, 0.4), c);
+  }
+  for (const p of T) X(p.g, 0, 0, 0, 0.76, 1, 0.8);    // the body is a little narrower than it is deep
+  part(T, [0, 3.3, 0], torsoWeights);
+  // a shoulder yoke: one wide, flat ellipsoid across the upper chest in the coat colour. It runs from the collar down to the top of each sleeve, so the shoulders grow out of the body in one smooth slope instead of a ball stuck on the side
+  const Y = pcs(); add(Y, ell(1.98, 0.9, 0.95, 0, 1.62, 0), c); part(Y, [0, 3.3, 0], torsoWeights);
+  // arms: sleeve + cuff with the skin showing at the wrist, and the mitten that turns with the wrist
+  for (const s of [-1, 1]) {
+    const i = s < 0 ? 0 : 1, A = pcs(), M = pcs();
+    add(A, new THREE.CapsuleGeometry(0.46, 2.9, 5, 12, 10).translate(0, -1.85, 0), sk);
+    const puff = k === "puffer" || k === "parka", rS = puff ? 0.62 : 0.57, sh = -0.34;
+    // the sleeve tube ends exactly at the equator of the shoulder cap, so the top is one rounded shape (no open rim, no flat top); the cap sits low and close to the body so the shoulder slopes down from the neck instead of standing up like a pad
+    add(A, surf(-2.7, sh, [[-2.7, rS - 0.08], [-1.7, rS + 0.02], [sh, rS]], 1, undefined, 20, 28), c);
+    add(A, ell(rS, rS * 0.95, rS, 0, sh, 0), c);
+    if (tr) add(A, jit(ring(0.62, 0.62, -2.62, 0.2), 0.05), tr); else add(A, ring(0.6, 0.6, -2.65, 0.18), k === "knit" ? shade(c, 0.94) : "#2a2e38");
+    add(M, ring(0.55, 0.55, -2.95, 0.13), shade(o.mittens, 0.8)); add(M, ell(0.64, 0.84, 0.6, 0, -3.4, 0), o.mittens); add(M, ell(0.24, 0.38, 0.24, -s * 0.5, -3.05, 0.22), o.mittens);
+    part(A, [s * 1.62, 5.2, 0], armWeights(i, false)); part(M, [s * 1.62, 5.2, 0], armWeights(i, true));
+  }
+  return BODY;
+}
+
+function buildOutfit(o: Outfit, legs: boolean): Built {
+  const body = merge(buildBody(o, legs)), head = merge(buildHead(o, SKIN[o.skin]));
+  for (const g of body) if (g) { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 5, 0), 10); g.boundingBox = new THREE.Box3(new THREE.Vector3(-8, -1, -8), new THREE.Vector3(8, 11, 8)); }
+  return { body, head };
+}
+
+// ---------------------------------------------------------------- the Wobbly
+export class Wobbly3D {
+  root = new THREE.Group();
+  /** the whole figure is hung from `hips`: walk() lowers it a little so the foot that is down stays on the ground */
+  hips!: THREE.Bone;
+  /** `body` is the pelvis (the old rig's body: its position and rotation still move everything above the hips), `chest` bends at the waist */
+  body!: THREE.Bone; chest!: THREE.Bone; head!: THREE.Bone;
+  arms: THREE.Bone[] = []; forearms: THREE.Bone[] = []; hands: THREE.Bone[] = [];
+  legs: THREE.Bone[] = []; shins: THREE.Bone[] = []; feet: THREE.Bone[] = [];
+  tail: THREE.Group[] = [];
+  skeleton!: THREE.Skeleton;
+  /** finish() fills in the elbows, wrists, knees, ankles and the bend of the spine from the joints that were set by hand; switch a group off to pose it yourself */
+  autoArms = true; autoLegs = true; autoSpine = true;
+  private gait = false; private twistT = 0;
+  private S = { init: false, ax: [0, 0], az: [0, 0], lx: [0, 0], vax: [0, 0], vaz: [0, 0], vlx: [0, 0], c: [0, 0, 0] };
+
+  /** `legs: false` leaves the legs out of the mesh (a driver whose legs are hidden inside the car) */
+  constructor(public o: Outfit, opts: { legs?: boolean } = {}) {
+    const R = this.root, legs = opts.legs !== false, key = JSON.stringify([o, legs]);
+    let built = CACHE.get(key); if (!built) { built = buildOutfit(o, legs); CACHE.set(key, built); }
+    const bone = (parent: THREE.Object3D, x: number, y: number) => { const b = new THREE.Bone(); b.position.set(x, y, 0); parent.add(b); return b; };
+    this.hips = bone(R, 0, 0); this.body = bone(this.hips, 0, 3.3); this.chest = bone(this.body, 0, 0.6);
+    for (const s of [-1, 1]) { const leg = bone(this.hips, s * 0.85, 3.0), shin = bone(leg, 0, -1.5), foot = bone(shin, 0, -1.05); this.legs.push(leg); this.shins.push(shin); this.feet.push(foot); }
+    for (const s of [-1, 1]) { const arm = bone(this.chest, s * 1.62, 1.3), fore = bone(arm, 0, -1.65), hand = bone(fore, 0, -1.2); this.arms.push(arm); this.forearms.push(fore); this.hands.push(hand); }
+    this.head = bone(this.chest, 0, 1.3);
+    const L = this.legs, S = this.shins, F = this.feet, A = this.arms, E = this.forearms, H = this.hands;
+    this.skeleton = new THREE.Skeleton([this.body, this.chest, L[0], S[0], F[0], L[1], S[1], F[1], A[0], E[0], H[0], A[1], E[1], H[1]]);   // the order BI refers to
+    R.updateMatrixWorld(true);
+    this.skeleton.calculateInverses();
+    ([[built.body[0], matM], [built.body[1], matG]] as [THREE.BufferGeometry | null, THREE.Material][]).forEach(([g, m]) => {
+      if (!g) return; const sm = new THREE.SkinnedMesh(g, m); R.add(sm); sm.updateMatrixWorld(true); sm.bind(this.skeleton, sm.matrixWorld);
+    });
+    ([[built.head[0], matM], [built.head[1], matG]] as [THREE.BufferGeometry | null, THREE.Material][]).forEach(([g, m]) => { if (g) this.head.add(new THREE.Mesh(g, m)); });
+  }
+
   /** simple standing pose */
   stand(t = 0, arm = -0.32) {   // a negative angle swings each hand away from the body: the arms hang from the shoulders angled outwards
-    this.arms[0].rotation.z = arm; this.arms[1].rotation.z = -arm; this.legs.forEach((l) => (l.rotation.x = 0));
+    this.arms[0].rotation.set(0, 0, arm); this.arms[1].rotation.set(0, 0, -arm); this.legs.forEach((l) => (l.rotation.x = 0)); this.hips.position.y = 0;
+  }
+
+  /** One walking stride. `ph` is the phase (a full 2π is a right and a left step), `amt` 0..1 how strongly he walks.
+   *  Sets the thighs, knees and ankles, lowers the hips so the foot that is down stays on the ground, turns the hips against the shoulders and swings the arms
+   *  (`arms` 0..1 is how much of the arm swing is wanted: the caller sets any gesture first). Call it before finish(). */
+  walk(ph: number, amt: number, arms = 1) {
+    const A = 0.62 * amt, TWO = Math.PI * 2, kmax = 1.1 * Math.pow(amt, 0.85);
+    let need = 0;
+    for (let i = 0; i < 2; i++) {
+      const p = ph + (i ? Math.PI : 0), phi = A * Math.sin(p);
+      // the knee bends through the swing (while the leg comes forward) and straightens again before the heel lands
+      const u = ((((p - Math.PI / 2 + 0.35) % TWO) + TWO) % TWO) / (Math.PI + 0.1);
+      const kap = u < 1 ? kmax * Math.pow(Math.sin(Math.PI * u), 1.1) : 0;
+      const rel = clamp(-(phi + kap) * 0.9, -0.45, 0.55);          // the ankle keeps the sole close to flat, the heel lifts as he pushes off
+      this.legs[i].rotation.x = phi; this.shins[i].rotation.x = kap; this.feet[i].rotation.x = rel;
+      // lowest point of the sole, from where the hip is (heel and toe)
+      const a2 = phi + kap, a3 = a2 + rel, ay = -1.5 * Math.cos(phi) - 1.05 * Math.cos(a2);
+      let low = 0; for (const [py, pz] of [[-0.5, 1.45], [-0.5, -0.65]]) low = Math.min(low, ay + py * Math.cos(a3) - pz * Math.sin(a3));
+      need = Math.max(need, -low);
+    }
+    this.hips.position.y = need - 3.05;   // 3.05 is the hip-to-sole height when he stands straight
+    this.body.rotation.y = -0.1 * amt * Math.sin(ph);         // the hips lead with the leg that is coming forward ...
+    this.body.rotation.z = 0.045 * amt * Math.cos(ph);        // ... and sway over the foot that is down
+    this.twistT = 0.15 * amt * Math.sin(ph);                  // ... while the shoulders turn the other way
+    if (arms > 0) { this.arms[0].rotation.x += -0.5 * amt * Math.sin(ph) * arms; this.arms[1].rotation.x += 0.5 * amt * Math.sin(ph) * arms; }
+    this.gait = true;
+  }
+
+  /** Call once a frame after every joint you want has been set by hand (and after walk()). It bends the elbows, wrists, knees, ankles and the spine to suit,
+   *  and adds a little follow-through: forearms and hands trail a swinging arm, the chest lags a turning body. */
+  finish(dt = 1 / 60) {
+    dt = clamp(dt, 0.001, 0.1);
+    const S = this.S, first = !S.init, kv = 1 - Math.exp(-dt * 16); S.init = true;
+    for (let i = 0; i < 2; i++) {
+      const a = this.arms[i].rotation, l = this.legs[i].rotation;
+      if (first) { S.ax[i] = a.x; S.az[i] = a.z; S.lx[i] = l.x; }
+      S.vax[i] += (clamp((a.x - S.ax[i]) / dt, -16, 16) - S.vax[i]) * kv; S.ax[i] = a.x;
+      S.vaz[i] += (clamp((a.z - S.az[i]) / dt, -16, 16) - S.vaz[i]) * kv; S.az[i] = a.z;
+      S.vlx[i] += (clamp((l.x - S.lx[i]) / dt, -16, 16) - S.vlx[i]) * kv; S.lx[i] = l.x;
+    }
+    if (this.autoArms) for (let i = 0; i < 2; i++) {
+      const a = this.arms[i].rotation, vx = S.vax[i], vz = S.vaz[i];
+      const fwd = clamp(-a.x, 0, 1.7), lat = clamp(Math.abs(a.z) - 0.9, 0, 1.3);
+      const flex = Math.max(0.05, 0.14 + 0.28 * fwd + 0.22 * lat + 0.3 * clamp(-vx / 4, -0.45, 1));
+      this.forearms[i].rotation.set(-flex, 0, clamp(-0.04 * vz, -0.4, 0.4));
+      this.hands[i].rotation.set(clamp(-0.05 * vx, -0.5, 0.5) - 0.15 * flex, 0, clamp(-0.03 * vz, -0.35, 0.35));
+    }
+    if (this.autoLegs && !this.gait) for (let i = 0; i < 2; i++) {
+      const phi = this.legs[i].rotation.x, v = S.vlx[i];
+      const sit = ss(-0.9, -1.35, phi) * Math.max(0, -phi - 0.1);              // thigh raised: the shin hangs down
+      const swing = 1.05 * clamp(-v / 5, 0, 1) * (1 - ss(-0.55, -0.95, phi));   // thigh coming forward: the knee bends
+      const trail = 0.4 * ss(0.15, 0.8, phi);                                   // leg trailing behind: the heel lifts
+      const kap = Math.max(0.04, sit, swing, trail);
+      this.shins[i].rotation.x = kap; this.feet[i].rotation.x = clamp(-(phi + kap) * 0.9, -0.45, 0.55);
+    }
+    if (!this.gait) this.hips.position.y = 0;
+    if (this.autoSpine) {
+      // the back takes its share of any lean (forward/back and sideways) that was set on the pelvis, so a lean bends the whole spine instead of tipping a stiff block
+      const b = this.body.rotation, kc = first ? 1 : 1 - Math.exp(-dt * 12), bx = b.x, bz = b.z;
+      b.x = bx / 1.3; b.z = bz / 1.55;
+      const tx = bx - b.x, ty = this.twistT, tz = bz - b.z;
+      S.c[0] += (tx - S.c[0]) * kc; S.c[1] += (ty - S.c[1]) * kc; S.c[2] += (tz - S.c[2]) * kc;
+      this.chest.rotation.set(S.c[0], S.c[1], S.c[2]);
+    }
+    this.twistT = 0;
+    this.gait = false;
   }
 }

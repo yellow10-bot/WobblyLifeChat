@@ -33,18 +33,18 @@ const place = (w: Wobbly3D, d: DriverSpec) => {
   w.root.rotation.y = Math.PI / 2;                       // a Wobbly faces +z, a car faces +x
   const sz = d.s; w.root.scale.setScalar(sz);
   w.root.position.set(d.x, d.sill + 0.1 - sink(d) - SHOULDER_Y * sz, d.z);
-  // seated: legs forward under the dash (hidden by the body, so they are not drawn at all)
-  w.legs.forEach((l) => { l.rotation.x = -1.45; l.visible = false; });
+  // seated: the thighs go forward under the dash (the drivers are built without legs: they are hidden by the car's body anyway), so the coat skirt rides up the way it does when you sit
+  w.legs.forEach((l) => { l.rotation.x = -1.45; });
   // both hands on the wheel: swing each arm forward and down from the shoulder to the middle of the wheel
   const sx = d.x + 0.02, sy = d.sill + 0.1 - sink(d) + (ARM_Y - SHOULDER_Y) * sz;
   const reach = Math.atan2(Math.max(0.2, d.wx - sx), Math.max(0.2, sy - d.wy));
   w.arms[0].rotation.set(-reach, 0, -0.04); w.arms[1].rotation.set(-reach, 0, 0.04);
 };
-const free = (w: Wobbly3D) => w.root.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
+const free = (w: Wobbly3D) => { w.skeleton.dispose(); w.root.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g && !g.userData.shared) g.dispose(); }); };   // the body geometry is shared by every Wobbly in the same outfit
 
 export function addDriver(car: Seated, d: DriverSpec): Wobbly3D {
   let first = d.outfit; while (!hatFits(first, d)) first = (first + 1) % WINTER.length;   // the first outfit (from the one asked for on) whose hat fits under this roof
-  const w = new Wobbly3D(driverOutfit(first));
+  const w = new Wobbly3D(driverOutfit(first), { legs: false });
   car.fits = (o) => hatFits(o, d);
   place(w, d); car.body.add(w.root); car.driver = w;
   let owned: Wobbly3D | null = w;                         // the first driver is built for this car alone; swapped-in ones belong to the bank
@@ -60,7 +60,7 @@ export function addDriver(car: Seated, d: DriverSpec): Wobbly3D {
 /** a crew of different drivers built once: each of the Wobblys' winter outfits. swap() hands out one at random that is not already at a wheel. */
 export class DriverBank {
   all: Wobbly3D[] = []; busy = new Set<Wobbly3D>();
-  constructor(n = WINTER.length) { for (let i = 0; i < n; i++) this.all.push(new Wobbly3D(driverOutfit(i))); }
+  constructor(n = WINTER.length) { for (let i = 0; i < n; i++) this.all.push(new Wobbly3D(driverOutfit(i), { legs: false })); }
   /** put a random free driver at the wheel of `car`, handing the old one back */
   swap(car: Seated) {
     if (!car.seat) return;
