@@ -86,6 +86,8 @@ export function buildAmbulance(glow: THREE.Texture) {
   };
   /** 0 = closed, 1 = wide open (swung right round so that they lie along the sides of the van) */
   const openDoors = (k: number) => { doors[0].rotation.y = -2.9 * k; doors[1].rotation.y = 2.9 * k; };
-  return { g, body, wheels, doors, flash, openDoors, R: 1.6, L: AMB_L, W: AMB_W, dispose: () => { for (const d of dispose) d.dispose(); } };
+  /** the stencil is not lit like the paint around it, so after dark it is darkened with the night (0..1) to stay as easy to read as it is by day */
+  const night = (n: number) => { tm.color.setScalar(1 - 0.6 * n); };
+  return { g, body, wheels, doors, flash, openDoors, night, R: 1.6, L: AMB_L, W: AMB_W, dispose: () => { for (const d of dispose) d.dispose(); } };
 }
 export type Ambulance = ReturnType<typeof buildAmbulance>;

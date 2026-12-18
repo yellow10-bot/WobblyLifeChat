@@ -1119,7 +1119,13 @@ export function startStreet(mount: HTMLElement): () => void {
     const AT = 52, AOFF = 70;                                           // where the ambulance parks, in street coordinates: its middle, out in the dirt on the market side
     const T_TIP = 29, T_HIT = 31.2, T_SIT = 34, T_AMB = 37.5, VA = 75, D0 = 71, DB = 1.9, T_B = T_AMB + (330 - AT - D0) / VA, STOP = T_B + DB;   // T_B: where it starts to slide, STOP: when it has stopped
     const codeOn = () => !!window.__xmasCodeTest || codeSeason();
-    const codeM = (t: number) => { if (!codeOn() || t < CODE_OFFSET) return -1; const m = (t - CODE_OFFSET) % CODE_PERIOD; return m < CODE_DUR ? m : -1; };
+    let codeCycle = -2, codeNight = false;
+    const codeM = (t: number) => {
+      if (!codeOn() || t < CODE_OFFSET) return -1;
+      const cyc = Math.floor((t - CODE_OFFSET) / CODE_PERIOD), m = t - CODE_OFFSET - cyc * CODE_PERIOD;
+      if (cyc !== codeCycle) { codeCycle = cyc; codeNight = !!window.__xmasCodeTest || curEnv.night > 0.7; }   // Santa only comes after dark: decided when each visit is due, and a visit that has begun is played to the end
+      return codeNight && m < CODE_DUR ? m : -1;
+    };
     const hgC = sc.children.find((o) => o.userData.house === CH)!; hgC.updateMatrixWorld(true);
     const hax = new THREE.Vector3(1, 0, 0).transformDirection(hgC.matrixWorld), haz = new THREE.Vector3(0, 0, 1).transformDirection(hgC.matrixWorld);
     const hp = (x: number, y: number, z: number, o = new THREE.Vector3()) => o.set(x, y, z).applyMatrix4(hgC.matrixWorld);
@@ -1290,7 +1296,7 @@ export function startStreet(mount: HTMLElement): () => void {
     // dust and tyre smoke
     const dustPool: { s: THREE.Sprite; born: number; vx: number; vz: number; x: number; y: number; z: number; size: number }[] = []; let dustI = 0;
     for (let i = 0; i < 36; i++) { const mt = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0xdde3ee }); const s = new THREE.Sprite(mt); s.visible = false; sc.add(s); disposables.push(mt); dustPool.push({ s, born: -99, vx: 0, vz: 0, x: 0, y: 0, z: 0, size: 3 }); }
-    const puff = (p: THREE.Vector3, t: number, vx: number, vz: number, size = 4, col = 0xdde3ee) => { const d = dustPool[dustI++ % dustPool.length]; d.born = t; d.x = p.x; d.y = p.y; d.z = p.z; d.vx = vx; d.vz = vz; d.size = size; (d.s.material as THREE.SpriteMaterial).color.setHex(col); d.s.visible = true; };
+    const puff = (p: THREE.Vector3, t: number, vx: number, vz: number, size = 4, col = 0xdde3ee) => { const d = dustPool[dustI++ % dustPool.length]; d.born = t; d.x = p.x; d.y = p.y; d.z = p.z; d.vx = vx; d.vz = vz; d.size = size; (d.s.material as THREE.SpriteMaterial).color.setHex(col).multiplyScalar(1 - 0.55 * curEnv.night); d.s.visible = true; };
     const tickDust = (t: number) => { for (const d of dustPool) { const a = t - d.born; if (a < 0 || a > 1.6) { d.s.visible = false; continue; } const u = a / 1.6; d.s.position.set(d.x + d.vx * a, d.y + 1.2 + u * 3, d.z + d.vz * a); const sz = d.size * (0.6 + u * 1.6); d.s.scale.set(sz, sz, 1); (d.s.material as THREE.SpriteMaterial).opacity = 0.7 * (1 - u) ** 1.5; } };
     // the ambulance and its crew
     const amb = buildAmbulance(glowTex); amb.g.scale.setScalar(AS); amb.g.visible = false; sc.add(amb.g); disposables.push({ dispose: amb.dispose } as unknown as THREE.Material);
@@ -1428,7 +1434,7 @@ export function startStreet(mount: HTMLElement): () => void {
         S.position.y = yLieS + lift;
       }
       // ---- the crack in the road appears when he lands: a big patch of it, long ways along the street, with him in the middle
-      { const hit = m >= T_HIT && m < STOP + T_GO + 6.5; crack.visible = hit; const ck = hit ? Math.min(1, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + T_GO + 3.5)) / 3)) : 0, cms = crack.userData.mats as THREE.MeshBasicMaterial[]; cms[0].opacity = 0.9 * ck; cms[1].opacity = ck;
+      { const hit = m >= T_HIT && m < STOP + T_GO + 6.5; crack.visible = hit; const ck = hit ? Math.min(1, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + T_GO + 3.5)) / 3)) : 0, cms = crack.userData.mats as THREE.MeshBasicMaterial[]; cms[0].opacity = 0.9 * ck; cms[1].opacity = ck; cms[0].color.setScalar(1 - 0.62 * curEnv.night);   // the broken road is not lit by itself: after dark it is as dim as the road round it
         sPos(tS, offM, 0.12, crack.position); crack.rotation.y = Math.atan2(dir.x, dir.z); crack.scale.setScalar(CRK * Math.min(1, 0.25 + (m - T_HIT) * 3)); }
       if (m >= T_HIT && m < T_HIT + 0.1 && t - lastDust > 1) { lastDust = t; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; puff(sPos(tS, offM, 0.3, V1), t, Math.cos(a) * 5, Math.sin(a) * 5, 5); } }
       // ---- the cars stop while he lies on the road, and nobody starts to cross it
@@ -1454,7 +1460,7 @@ export function startStreet(mount: HTMLElement): () => void {
         sPos(ct, co, 0.06, amb.g.position); amb.g.rotation.y = carYaw + yawE; amb.g.updateMatrixWorld(true);
         amb.body.rotation.x = lean; amb.body.rotation.z = brake;
         for (const w of amb.wheels) w.rotation.z -= speed * 0.016 / (amb.R * AS);
-        amb.flash(t, 1);
+        amb.flash(t, 1); amb.night(curEnv.night);
         amb.openDoors(sm01(0, 1, (s - 3.6) / 1.2) * (1 - sm01(0, 1, (s - T_D0) / (T_D1 - T_D0))));
         if (((m >= T_B && m < STOP) || (s >= T_GO && s < T_GO + 2.4)) && t - lastDust > 0.05) { lastDust = t; for (const sz of [-4.5, 4.5]) { const wp = V1.set(-4.9, 0.4, sz); amb.g.localToWorld(wp); puff(wp, t, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 5.5, co > 52 ? 0xb69d7e : 0xdde3ee); } }
         if (m >= T_B && s < T_GO + 3.0) { ambBox.x = amb.g.position.x; ambBox.z = amb.g.position.z; ambBox.s = Math.cos(amb.g.rotation.y); ambBox.c = -Math.sin(amb.g.rotation.y); if (!dynBoxes.length) dynBoxes.push(ambBox); }   // the strollers walk round it
