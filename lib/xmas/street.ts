@@ -1115,7 +1115,7 @@ export function startStreet(mount: HTMLElement): () => void {
 
     // ---------------- the secret-code visit (Dec 20-30): Santa tumbles onto a roof with a bag, hops down the chimney, climbs out, waves, falls onto the street,
     // an ambulance drifts in, the crew loads him, and the code is on the parked ambulance
-    const CODE_OFFSET = 14, CODE_PERIOD = 150, CODE_DUR = 74, CH = 1, CHX = CH % 2 === 0 ? -9 : 9, CHZ = 2.2, FLUE = H_ + 16.5, LX = CHX > 0 ? CHX + 4.5 : CHX - 4.5, LZ = 5.5, XS = LX + (CHX > 0 ? 4 : -4);
+    const CODE_OFFSET = 14, CODE_PERIOD = 150, CODE_DUR = 66, CH = 1, CHX = CH % 2 === 0 ? -9 : 9, CHZ = 2.2, FLUE = H_ + 16.5, LX = CHX > 0 ? CHX + 4.5 : CHX - 4.5, LZ = 5.5, XS = LX + (CHX > 0 ? 4 : -4);
     const AT = 52, AOFF = 70;                                           // where the ambulance parks, in street coordinates: its middle, out in the dirt on the market side
     const T_TIP = 29, T_HIT = 31.2, T_SIT = 34, T_AMB = 37.5, VA = 75, D0 = 71, DB = 1.9, T_B = T_AMB + (330 - AT - D0) / VA, STOP = T_B + DB;   // T_B: where it starts to slide, STOP: when it has stopped
     const codeOn = () => !!window.__xmasCodeTest || codeSeason();
@@ -1134,9 +1134,9 @@ export function startStreet(mount: HTMLElement): () => void {
     const YL = 1.14;                                                    // how high his root is when he lies on his back on the road (his back then just touches it)
     const FEET = sPos(tS - SL, offS, YL), psiL = Math.atan2(-dir.x, -dir.z);   // where his feet land, and the way he faces so that he lies along the street
     // ---- the rescue's timeline, in seconds after the ambulance has stopped
-    const T_BACK = 5.4, T_ST0 = 6.2, T_L0 = 7.0, T_W0 = 7.7, T_W1 = 14.2, T_S0 = 14.3, T_S1 = 16.4, T_D0 = 17.2, T_D1 = 18.4, T_GO = 22.6;
+    const T_BACK = 3.5, T_ST0 = 4.2, T_L0 = 4.7, T_W0 = 5.2, T_W1 = 9.0, T_S0 = 9.1, T_S1 = 10.5, T_D0 = 11.0, T_D1 = 11.9, T_GO = 15.6;   // a quick rescue: about 16 seconds from the van stopping to its pulling away
     // ---- the parked van and the stretcher's route: it starts where he lies (pointing along the street), turns the corner and ends pointing at the back doors
-    const DOORS = AOFF - 8.5 * AS, STH = SL + 1.25, DST = 1.6, SLIDE = 2 * SL + 1.8, FLOOR = 3.6, RUN = 8.6, WALKB = 6.5;   // the back face of the van (off), how far a medic stands from his middle, ...
+    const DOORS = AOFF - 8.5 * AS, STH = SL + 1.25, DST = 1.6, SLIDE = 2 * SL + 1.8, FLOOR = 3.6, RUN = 14, WALKB = 10, PHR = 10.2;   // the back face of the van (off), how far a medic stands from his middle, ...
     interface RPt { d: number; t: number; o: number; a: number; b: number }
     const route: RPt[] = [];
     { const t0 = tS, o0 = offM, t1 = AT, o1 = DOORS - DST - SL, k0 = 1.4 * (t1 - t0) + 6, k1 = 1.4 * (o1 - o0) + 6; let d = 0, pt = t0, po = o0;
@@ -1151,26 +1151,37 @@ export function startStreet(mount: HTMLElement): () => void {
     const Lp = route[route.length - 1].d;
     /** the stretcher: where his middle is (t along, o across the street), which way he points (a along, b across), how high he is held and how far the head-end medic has stepped aside */
     const STR = { t: 0, o: 0, a: 1, b: 0, ax: 0, az: 0, rise: 0, cLift: 0, aside: 0, v: 0, vS: 0, slide: 0 };
+    // the carry speeds up over its first fifth, goes at a steady pace, and slows over its last fifth: where he is along the way (0..1) and how fast he goes (1 is the average pace)
+    const epos = (x: number) => (x < 0.2 ? 0.2 * ((x / 0.2) ** 3 - (x / 0.2) ** 4 / 2) : x < 0.8 ? 0.1 + (x - 0.2) : 0.7 + 0.2 * (((x - 0.8) / 0.2) - ((x - 0.8) / 0.2) ** 3 + ((x - 0.8) / 0.2) ** 4 / 2)) / 0.8;
+    const evel = (x: number) => sm01(0, 0.2, x) * (1 - sm01(0.8, 1, x)) / 0.8;
     const stretch = (s: number) => {
-      const x = Math.min(1, Math.max(0, (s - T_W0) / (T_W1 - T_W0))), dd = Lp * sm01(0, 1, x);
+      const x = Math.min(1, Math.max(0, (s - T_W0) / (T_W1 - T_W0))), dd = Lp * epos(x);
       let i = 1; while (i < route.length - 1 && route[i].d < dd) i++;
       const p = route[i - 1], q = route[i], f = Math.min(1, Math.max(0, (dd - p.d) / Math.max(1e-6, q.d - p.d)));
       const a = lerp(p.a, q.a, f), b = lerp(p.b, q.b, f), n = Math.hypot(a, b) || 1;
       const y = Math.min(1, Math.max(0, (s - T_S0) / (T_S1 - T_S0))), slide = SLIDE * sm01(0, 1, y);
       STR.t = lerp(p.t, q.t, f); STR.o = lerp(p.o, q.o, f) + slide; STR.slide = slide; STR.a = a / n; STR.b = b / n;
       STR.ax = dir.x * STR.a + nrm.x * STR.b; STR.az = dir.z * STR.a + nrm.z * STR.b;
-      STR.cLift = sm01(0, 1, (s - T_L0) / 1.4);
+      STR.cLift = sm01(0, 1, (s - T_L0) / 1.0);
       STR.rise = 2.2 * STR.cLift + (FLOOR + 0.04 - 2.2) * sm01(0, 1, (dd - (Lp - 6)) / 6);       // held at hip height, then raised to the van's floor over the last few steps
       STR.aside = sm01(0, 1, (dd - (Lp - 6.5)) / 4);
-      STR.v = x > 0 && x < 1 ? Lp * 6 * x * (1 - x) / (T_W1 - T_W0) : 0; STR.vS = y > 0 && y < 1 ? SLIDE * 6 * y * (1 - y) / (T_S1 - T_S0) : 0;
+      STR.v = x > 0 && x < 1 ? Lp * evel(x) / (T_W1 - T_W0) : 0; STR.vS = y > 0 && y < 1 ? SLIDE * 6 * y * (1 - y) / (T_S1 - T_S0) : 0;
     };
+    // a run along a line of length L: a quick start, a steady pace, then slowing over the last few steps; [how far along it he is, how fast he goes], and how long it all takes
+    const runD = (tau: number, L: number): number[] => {
+      const ta = 0.3, dd = Math.min(2.6, L * 0.25), tc = (L - dd) / RUN + ta / 2, td = 2 * dd / RUN;
+      if (tau < tc) return [tau < ta ? RUN * tau * tau / (2 * ta) : RUN * (tau - ta / 2), RUN * Math.min(1, tau / ta)];
+      const u = Math.min(td, tau - tc); return [L - dd + RUN * (u - u * u / (2 * td)), RUN * (1 - u / td)];
+    };
+    const runT = (L: number) => { const dd = Math.min(2.6, L * 0.25); return (L - dd) / RUN + 0.15 + 2 * dd / RUN; };
+    const walkD = (tau: number): number[] => [tau < 0.4 ? WALKB * tau * tau / 0.8 : WALKB * (tau - 0.2), WALKB * Math.min(1, tau / 0.4)];   // setting off at a brisk pace
     // the medics' walks, as lines of corners (t, off): out of the cab to Santa (the camera side medic takes his feet, the far side one his head) and back again afterwards
     const mkPoly = (pts: number[][]) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, cum, L: cum[cum.length - 1] }; };
     const cabC = [AT - 5.2 * AS, AOFF + 4.2 * AS], cabF = [AT + 5.2 * AS, AOFF + 4.2 * AS];       // the cab doors: the camera's side, and the far side
     const stF = [tS - STH * 1.35, offM], stH = [tS + STH * 1.35, offM];                            // where they wait beside him
     const bkF = [AT - 1.2, DOORS - 4.8], bkH = [AT + 2.6, DOORS - 4.8];                           // where they stand back from the doors once he is in
     const polyF = mkPoly([cabC, [cabC[0] - 3.8, cabC[1] - 5], stF]);
-    const polyH = mkPoly([cabF, [cabF[0] + 2.8, cabF[1] - 8.8], [AT + 9.5, DOORS - 4.2], stH]);
+    const polyH = mkPoly([cabF, [cabF[0] + 2.8, cabF[1] - 8.8], [AT + 8, DOORS - 0.9], stH]);
     const backF = mkPoly([bkF, [AT - 7.6, DOORS - 2.2], [AT - 8.0, AOFF], cabC]);
     const backH = mkPoly([bkH, [AT + 7.6, DOORS - 2.2], [AT + 8.0, AOFF], cabF]);
     const polyAt = (P: ReturnType<typeof mkPoly>, d: number, o: THREE.Vector3): number => {   // position (y = 0) and the heading (a yaw) at distance d along the line
@@ -1388,18 +1399,26 @@ export function startStreet(mount: HTMLElement): () => void {
         S.visible = s < T_S1 + 0.6; S.scale.setScalar(SS); bag.visible = false;
         const sit = sm01(0, 1, (m - T_SIT) / 2.0) * (1 - sm01(0, 1, (s - T_BACK) / 0.9));
         const bounce = sinceHit < 0.7 ? 1.6 * Math.sin(Math.PI * sinceHit / 0.7) * (1 - sinceHit / 0.7) : 0;
-        ground = true; lift = bounce + STR.rise;
+        ground = true; lift = bounce + STR.rise + 0.1 * Math.cos(2 * t * PHR) * Math.min(1, (STR.v + STR.vS) / 5);   // held at the medics' hips, so he bobs with their steps
         sPos(STR.t, STR.o, 0, V2); V2.x -= STR.ax * SL; V2.z -= STR.az * SL;      // the root is at his feet
         S.position.set(V2.x, 0, V2.z); S.rotation.set(-Math.PI / 2, Math.atan2(-STR.ax, -STR.az), 0);
         santa.body.rotation.x = 0.95 * sit;
         const rub = Math.max(0, Math.sin(t * 0.9)) * sit, wob = Math.sin(t * 5.5) * rub;
-        if (s < T_BACK + 1.0) {
-          santa.arms[0].rotation.x = 0.7 * sit; santa.arms[0].rotation.z = -(0.4 * sit + 0.5 * (1 - sit));                          // his far arm is braced behind him, straight
-          santa.arms[1].rotation.x = -0.42 * sit + 0.1 * wob; santa.arms[1].rotation.z = 0.5 * (1 - sit) + 2.29 * sit;               // the near arm comes up beside his head ...
-          santa.head.rotation.x = 0.25 * sit; santa.head.rotation.y = Math.sin(t * 0.7) * 0.1 * sit;
-          santa.legs.forEach((l, i) => (l.rotation.set(0, 0, (i ? 1 : -1) * 0.12 * sit)));
-          after = () => { santa.forearms[0].rotation.x = -0.06 * sit; santa.forearms[1].rotation.set(-(0.2 + 0.96 * sit) - 0.22 * wob, 0, 0); };   // ... the elbow bent so the mitten rests on the side of his head and rubs it
-        } else { santa.arms.forEach((a, i) => { a.rotation.z = aw(i, 0.4); a.rotation.x = 0; }); santa.head.rotation.set(0, 0, 0); santa.legs.forEach((l) => l.rotation.set(0, 0, 0)); }
+        // ---- limp: whenever he is not holding himself up (just after the landing, lying back, on the way to the van) nothing is stiff: the arms and legs lie where they fall, the head rolls, and
+        // once he is lifted the arms hang and everything follows the medics' steps a moment late. Half-sitting is the one thing he does himself.
+        const wa = Math.min(1, (STR.v + STR.vS) / 5), pb = t * PHR;                       // how hard the medics are walking, and their stride phase
+        const hang = sm01(0.45, 1, STR.cLift), tuck = sm01(0, 1, (STR.rise - 2.2) / 1.44);   // lifted: the arms drop and hang; level with the van's floor: they lie along him again
+        const flop = sinceHit < 2.8 ? Math.exp(-3.2 * sinceHit) * Math.sin(15 * sinceHit) : 0;   // everything flops about for a moment after the landing and settles
+        const swA = (k: number) => Math.sin(pb + k) * wa;
+        const A0x = lerp(lerp(0.3, 1.3 + 0.2 * swA(0.9), hang), 0.12, tuck), A1x = lerp(lerp(0.1, 1.3 + 0.2 * swA(1.7), hang), 0.12, tuck);
+        const A0z = lerp(lerp(-0.78 - 0.35 * flop, -0.12 - 0.07 * swA(2.6), hang), -0.3, tuck), A1z = lerp(lerp(1.8 + 0.35 * flop, 0.12 + 0.07 * swA(3.4), hang), 0.3, tuck);
+        const Hx = lerp(lerp(-0.12, -0.38 + 0.1 * swA(1.2), hang), -0.1, tuck), Hy = lerp(lerp(0.85 + 0.3 * flop, 0.3 * Math.sin(pb * 0.5) * wa + 0.25, hang), 0.15, tuck), Hz = lerp(lerp(0.5 - 0.3 * flop, 0.2 + 0.1 * swA(0.3), hang), 0.1, tuck);
+        santa.arms[0].rotation.x = lerp(A0x, 0.7, sit); santa.arms[0].rotation.z = lerp(A0z, -0.4, sit);                            // half-sitting: his far arm is braced behind him, straight
+        santa.arms[1].rotation.x = lerp(A1x, -0.42, sit) + 0.1 * wob; santa.arms[1].rotation.z = lerp(A1z, 2.29, sit);               // the near arm comes up beside his head ...
+        santa.head.rotation.set(lerp(Hx, 0.25, sit), lerp(Hy, Math.sin(t * 0.7) * 0.1, sit), lerp(Hz, 0, sit));
+        { const lo = (1 - hang) * (1 - sit); santa.body.rotation.y = 0.34 * lo + 0.1 * flop * lo; santa.body.rotation.z = (0.17 + 0.12 * flop) * lo; }   // lying, the shoulders are turned and the back curves a little: nothing is held straight
+        santa.legs.forEach((l, i) => { const sg = i ? 1 : -1, lz = lerp(i ? 0.36 : -0.52, sg * 0.1, hang) + sg * 0.12 * flop, lx = (i ? -0.18 : 0.12) * (1 - hang) + 0.06 * swA(0.5 + 2.2 * i) * hang; l.rotation.set(lerp(lx, 0, sit), sg * lerp(0.55, 0.4, hang) * (1 - sit), lerp(lz, sg * 0.12, sit)); });   // the legs fall apart and the toes flop outwards
+        after = () => { const f0 = santa.forearms[0].rotation, f1 = santa.forearms[1].rotation; f0.x = lerp(f0.x, -0.06, sit); f1.x = lerp(f1.x, -(0.2 + 0.96 * sit) - 0.22 * wob, sit); };   // ... the elbow bent so the mitten rests on the side of his head and rubs it; limp, the elbows are left to hang
       }
       santa.limit(fdt); santa.finish(fdt);                                 // a pose that changes in one frame glides; then elbows, knees, wrists and the bend of his back follow whatever pose he is in
       if (after) after();                                                  // poses that need an elbow or knee of their own go on top
@@ -1409,13 +1428,13 @@ export function startStreet(mount: HTMLElement): () => void {
         S.position.y = yLieS + lift;
       }
       // ---- the crack in the road appears when he lands: a big patch of it, long ways along the street, with him in the middle
-      { const hit = m >= T_HIT && m < STOP + 30; crack.visible = hit; const ck = hit ? Math.min(1, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + 27)) / 3)) : 0, cms = crack.userData.mats as THREE.MeshBasicMaterial[]; cms[0].opacity = 0.9 * ck; cms[1].opacity = ck;
+      { const hit = m >= T_HIT && m < STOP + T_GO + 6.5; crack.visible = hit; const ck = hit ? Math.min(1, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + T_GO + 3.5)) / 3)) : 0, cms = crack.userData.mats as THREE.MeshBasicMaterial[]; cms[0].opacity = 0.9 * ck; cms[1].opacity = ck;
         sPos(tS, offM, 0.12, crack.position); crack.rotation.y = Math.atan2(dir.x, dir.z); crack.scale.setScalar(CRK * Math.min(1, 0.25 + (m - T_HIT) * 3)); }
       if (m >= T_HIT && m < T_HIT + 0.1 && t - lastDust > 1) { lastDust = t; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; puff(sPos(tS, offM, 0.3, V1), t, Math.cos(a) * 5, Math.sin(a) * 5, 5); } }
       // ---- the cars stop while he lies on the road, and nobody starts to cross it
-      codeHalt.on = m >= T_TIP && m < STOP + 13.5; codeHalt.noCross = true;
+      codeHalt.on = m >= T_TIP && m < STOP + T_W0 + 0.84 * (T_W1 - T_W0); codeHalt.noCross = true;   // the traffic moves again once the stretcher is off the road
       // ---- the ambulance races down the road, slides off it into the dirt on the market side, swings round and stops with its back to Santa and its nose pointing to the right; later it pulls away round to the right
-      if (m >= T_AMB && m < STOP + 28) {
+      if (m >= T_AMB && m < STOP + T_GO + 6) {
         if (!ambSpawned) { ambSpawned = true; for (const c of vehs) if (c.dirn > 0 && c.t > tS - 20) { c.t = T_MIN - 30; c.v = 0; } }   // anyone still ahead in its lane gets out of its way
         amb.g.visible = true;
         const s = m - STOP; let ct = 330 - VA * (m - T_AMB), co = 42.5, yawE = Math.PI, speed = VA, lean = 0, brake = 0;
@@ -1436,32 +1455,32 @@ export function startStreet(mount: HTMLElement): () => void {
         amb.body.rotation.x = lean; amb.body.rotation.z = brake;
         for (const w of amb.wheels) w.rotation.z -= speed * 0.016 / (amb.R * AS);
         amb.flash(t, 1);
-        amb.openDoors(sm01(0, 1, (s - 1.0) / 1.0) * (1 - sm01(0, 1, (s - T_D0) / (T_D1 - T_D0))));
+        amb.openDoors(sm01(0, 1, (s - 3.6) / 1.2) * (1 - sm01(0, 1, (s - T_D0) / (T_D1 - T_D0))));
         if (((m >= T_B && m < STOP) || (s >= T_GO && s < T_GO + 2.4)) && t - lastDust > 0.05) { lastDust = t; for (const sz of [-4.5, 4.5]) { const wp = V1.set(-4.9, 0.4, sz); amb.g.localToWorld(wp); puff(wp, t, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 5.5, co > 52 ? 0xb69d7e : 0xdde3ee); } }
         if (m >= T_B && s < T_GO + 3.0) { ambBox.x = amb.g.position.x; ambBox.z = amb.g.position.z; ambBox.s = Math.cos(amb.g.rotation.y); ambBox.c = -Math.sin(amb.g.rotation.y); if (!dynBoxes.length) dynBoxes.push(ambBox); }   // the strollers walk round it
         else dynBoxes.length = 0;
-      } else { if (m >= STOP + 28) amb.g.visible = false; dynBoxes.length = 0; }
+      } else { if (m >= STOP + T_GO + 6) amb.g.visible = false; dynBoxes.length = 0; }
       // ---- the crew: two medics get out of the cab, run across to Santa, lift him and carry him head first round the corner to the back of the van, slide him in, shut the doors and drive off
       {
         const s = m - STOP; stretch(s);
         const turnTo = (a: Wobbly3D, yaw: number, k = 10) => { a.root.rotation.y += wrapA(yaw - a.root.rotation.y) * (1 - Math.exp(-fdt * k)); };
         const crew = (md: Wobbly3D, side: number, t0: number, run: ReturnType<typeof mkPoly>, back: ReturnType<typeof mkPoly>, st: number[], end: number[], bk: number[]) => {
-          const tArr = t0 + run.L / RUN, tB0 = T_S1 + 0.9, tHome = T_D1 + back.L / WALKB;     // when he gets to his place beside Santa, when he has stepped back from the doors, when he is back at the cab
+          const tArr = t0 + runT(run.L), tB0 = T_S1 + 0.9, tHome = T_D1 + 0.2 + back.L / WALKB;     // when he gets to his place beside Santa, when he has stepped back from the doors, when he is back at the cab
           if (s < t0 || s >= tHome) { md.root.visible = false; return; }
           const first = !md.root.visible; md.root.visible = true; const P = md.root.position;
-          let amp = 0, ph = t * 9, yaw = md.root.rotation.y, reach: number | null = null, k = 10;
-          if (s < tArr) { yaw = polyAt(run, (s - t0) * RUN, P); amp = 1; ph = t * 10.5; k = 14; }
+          let amp = 0, ph = t * PHR, yaw = md.root.rotation.y, reach: number | null = null, k = 10;
+          if (s < tArr) { const [rd, rv] = runD(s - t0, run.L); yaw = polyAt(run, rd, P); amp = Math.min(1.4, rv / 9.6); ph = t * PHR; k = 14; }
           else if (s < T_ST0) { sPos(st[0], st[1], 0, P); yaw = Math.atan2(-side * dir.x, -side * dir.z); reach = -0.6; k = 8; }
           else if (s < T_S1) {                                             // steps in beside him, takes hold and carries: the feet medic behind (looking the way they go), the head medic in front
             const stp = sm01(0, 1, (s - T_ST0) / 0.8), al = side > 0 ? lerp(STH, 1.0, STR.aside) : STH, lat = side > 0 ? 2.4 * STR.aside : 0;
             sPos(st[0], st[1], 0, V2); sPos(STR.t + side * al * STR.a + lat, STR.o - (side > 0 ? STR.slide : 0) + side * al * STR.b, 0, V1);
             P.set(lerp(V2.x, V1.x, stp), 0, lerp(V2.z, V1.z, stp)); yaw = Math.atan2(STR.ax, STR.az);
             const carry = side < 0 ? -0.9 - 0.55 * sm01(0, 1, (STR.rise - 2.2) / 1.4) : 0.8 * (1 - sm01(0.3, 1, STR.aside));
-            reach = lerp(-0.6, carry, stp); amp = Math.min(1, (STR.v + STR.vS) / 4.5) * 0.9; ph = t * 8;
+            reach = lerp(-0.6, carry, stp); amp = Math.min(1.2, (STR.v + STR.vS) / 9.6); ph = t * PHR;
           }
-          else if (s < tB0) { const u = sm01(0, 1, (s - T_S1) / 0.9); sPos(lerp(end[0], bk[0], u), lerp(end[1], bk[1], u), 0, P); yaw = Math.atan2(STR.ax, STR.az); reach = side < 0 ? -0.5 : 0; amp = 0.5 * Math.sin(Math.PI * u); ph = t * 7; }
+          else if (s < tB0) { const u = sm01(0, 1, (s - T_S1) / 0.9); sPos(lerp(end[0], bk[0], u), lerp(end[1], bk[1], u), 0, P); yaw = Math.atan2(STR.ax, STR.az); reach = side < 0 ? -0.5 : 0; amp = 0.5 * Math.sin(Math.PI * u); ph = t * PHR * 0.8; }
           else if (s < T_D1) { sPos(bk[0], bk[1], 0, P); yaw = Math.atan2(nrm.x, nrm.z); k = 8; }   // stands back while the doors swing shut
-          else { yaw = polyAt(back, (s - T_D1) * WALKB, P); amp = 0.9; ph = t * 8.5; k = 12; }
+          else { const [wd, wv] = walkD(s - T_D1); yaw = polyAt(back, wd, P); amp = Math.min(1, wv / 9.6); ph = t * PHR; k = 12; }
           if (first) md.root.rotation.y = yaw; else turnTo(md, yaw, k);
           stride(md, ph, amp);
           if (reach !== null) md.arms.forEach((a, i) => { a.rotation.x = reach!; a.rotation.z = aw(i, 0.15); });
