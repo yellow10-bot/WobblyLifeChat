@@ -84,8 +84,8 @@ export function buildAmbulance(glow: THREE.Texture) {
     redM.color.set(a ? 0xff2a2a : 0x4a1010); blueM.color.set(a ? 0x10204a : 0x2a6bff);
     gr.opacity = on * (a ? 0.9 : 0.1); gb.opacity = on * (a ? 0.1 : 0.9);
   };
-  /** 0 = closed, 1 = wide open */
-  const openDoors = (k: number) => { doors[0].rotation.y = -1.75 * k; doors[1].rotation.y = 1.75 * k; };
+  /** 0 = closed, 1 = wide open (swung right round so that they lie along the sides of the van) */
+  const openDoors = (k: number) => { doors[0].rotation.y = -2.9 * k; doors[1].rotation.y = 2.9 * k; };
   return { g, body, wheels, doors, flash, openDoors, R: 1.6, L: AMB_L, W: AMB_W, dispose: () => { for (const d of dispose) d.dispose(); } };
 }
 export type Ambulance = ReturnType<typeof buildAmbulance>;

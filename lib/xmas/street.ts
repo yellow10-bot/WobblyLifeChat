@@ -261,6 +261,8 @@ export function startStreet(mount: HTMLElement): () => void {
     const blink: THREE.Mesh[] = [];
     // things a Wobbly has to walk around: sign poles, lamp posts and the footprint of every stall (filled in as they are built)
     const poles: { x: number; z: number; r: number }[] = [], stallBoxes: { x: number; z: number; c: number; s: number; hx: number; z0: number; z1: number }[] = [];
+    const dynBoxes: typeof stallBoxes = [];                              // things that move and must be walked round (the parked ambulance); the route planner does not know about them
+    const ambBox = { x: 0, z: 0, c: 1, s: 0, hx: 4.0 * 1.15 + 0.5, z0: -8.5 * 1.15 - 0.5, z1: 8.5 * 1.15 + 0.5 };
     interface ShopSpot { x: number; z: number; face: number; si: number; via?: THREE.Vector3 }
     const shopSpots: ShopSpot[] = [], vendorSpots: { x: number; z: number; face: number; sk: number; si: number; side: number }[] = [];
     {
@@ -675,7 +677,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const carYaw = Math.atan2(-dir.z, dir.x), T_MIN = -90, T_MAX = 330;
     interface Fx { heads: THREE.Sprite[]; tails: THREE.Sprite[]; pool: THREE.Mesh }
     interface Veh { m: Car; t: number; v: number; vPrev: number; dirn: 1 | -1; lane: number; vMax: number; ph: number }
-    const codeHalt = { on: false, t: 0 };
+    const codeHalt = { on: false, t: 0, noCross: false };
     const vehs: Veh[] = [], carFx = new Map<Car, Fx>(), pool: Car[] = [];
     const bank = new DriverBank(), paintOf = new Map<Car, string>(); disposables.push({ dispose: () => bank.dispose() } as unknown as THREE.Material);
     /** a car going out on the road gets a different driver and a different paint colour from the ones on the road now (and from its own last time) */
@@ -841,6 +843,7 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       if (k.mode === "wait") {
         slow(); k.waitT += dt;
+        if (codeHalt.noCross) { k.waitT = Math.min(k.waitT, 20); k.clearT = 0; return; }   // nobody steps out while Santa is lying in the road
         if (roadClear() || k.waitT > 28) { k.clearT += dt; if (k.clearT > 0.45) { k.mode = "go"; k.cross = true; } } else k.clearT = 0;
         return;
       }
@@ -893,7 +896,8 @@ export function startStreet(mount: HTMLElement): () => void {
         const d = Math.hypot(dx, dz), m = o.r + WR; if (d >= m) continue;
         const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0; k.x = o.x + ux * m; k.z = o.z + uz * m; hit = true; nx = ux; nz = uz;
       }
-      for (const b of stallBoxes) {
+      for (let bi = 0; bi < stallBoxes.length + dynBoxes.length; bi++) {
+        const b = bi < stallBoxes.length ? stallBoxes[bi] : dynBoxes[bi - stallBoxes.length];
         const dx = k.x - b.x, dz = k.z - b.z; if (Math.abs(dx) > 16 || Math.abs(dz) > 16) continue;
         const lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c, ex = b.hx + WR, f0 = b.z0 - WR, f1 = b.z1 + WR;
         if (Math.abs(lx) >= ex || lz <= f0 || lz >= f1) continue;
@@ -1112,7 +1116,8 @@ export function startStreet(mount: HTMLElement): () => void {
     // ---------------- the secret-code visit (Dec 20-30): Santa tumbles onto a roof with a bag, hops down the chimney, climbs out, waves, falls onto the street,
     // an ambulance drifts in, the crew loads him, and the code is on the parked ambulance
     const CODE_OFFSET = 14, CODE_PERIOD = 150, CODE_DUR = 74, CH = 1, CHX = CH % 2 === 0 ? -9 : 9, CHZ = 2.2, FLUE = H_ + 16.5, LX = CHX > 0 ? CHX + 4.5 : CHX - 4.5, LZ = 5.5, XS = LX + (CHX > 0 ? 4 : -4);
-    const T_TIP = 29, T_HIT = 31.2, T_SIT = 34, T_AMB = 37.5, VA = 75, D0 = 71, DB = 1.9, STOP = T_AMB + (330 - D0) / VA + DB;
+    const AT = 52, AOFF = 70;                                           // where the ambulance parks, in street coordinates: its middle, out in the dirt on the market side
+    const T_TIP = 29, T_HIT = 31.2, T_SIT = 34, T_AMB = 37.5, VA = 75, D0 = 71, DB = 1.9, T_B = T_AMB + (330 - AT - D0) / VA, STOP = T_B + DB;   // T_B: where it starts to slide, STOP: when it has stopped
     const codeOn = () => !!window.__xmasCodeTest || codeSeason();
     const codeM = (t: number) => { if (!codeOn() || t < CODE_OFFSET) return -1; const m = (t - CODE_OFFSET) % CODE_PERIOD; return m < CODE_DUR ? m : -1; };
     const hgC = sc.children.find((o) => o.userData.house === CH)!; hgC.updateMatrixWorld(true);
@@ -1120,14 +1125,84 @@ export function startStreet(mount: HTMLElement): () => void {
     const hp = (x: number, y: number, z: number, o = new THREE.Vector3()) => o.set(x, y, z).applyMatrix4(hgC.matrixWorld);
     const roofY = (z: number) => H_ + 9.55 - 8.1 * Math.min(1, Math.abs(z) / 10.3) + 0.35;
     const headingTo = (ax: number, az: number) => { const d = hax.clone().multiplyScalar(ax).addScaledVector(haz, az); return Math.atan2(d.x, d.z); };
-    const SS = WSC, SL = 2.1, AS = 0.75, MS = WSC;   // Santa's size, half his length, the ambulance's and the medics' sizes
+    const SS = WSC, SL = 2.1, AS = 1.15, MS = WSC;   // Santa's size, half his length, the ambulance's and the medics' sizes
     const lerp = THREE.MathUtils.lerp, wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     // where Santa lands on the road, and the street coordinates (t along, off across) of that spot
     const LAND = hp(CHX > 0 ? -3 : 3, 2.1, 41), tS = (LAND.x - X0) * dir.x + (LAND.z - Z0) * dir.z, offS = (LAND.x - X0) * nrm.x + (LAND.z - Z0) * nrm.z, offM = offS;
-    const offEnd = offM, tDoor = tS + 7, tEnd = tDoor + 8.5 * AS;
     const sPos = (t: number, off: number, y = 0, o = new THREE.Vector3()) => { const p = at(t, off); return o.set(p.x, y, p.z); };
     codeHalt.t = tS;
-    const FEET = sPos(tS - SL, offS, 1.7), psiL = Math.atan2(-dir.x, -dir.z);   // where his feet land, and the way he faces so that he lies along the street
+    const YL = 1.14;                                                    // how high his root is when he lies on his back on the road (his back then just touches it)
+    const FEET = sPos(tS - SL, offS, YL), psiL = Math.atan2(-dir.x, -dir.z);   // where his feet land, and the way he faces so that he lies along the street
+    // ---- the rescue's timeline, in seconds after the ambulance has stopped
+    const T_BACK = 5.4, T_ST0 = 6.2, T_L0 = 7.0, T_W0 = 7.7, T_W1 = 14.2, T_S0 = 14.3, T_S1 = 16.4, T_D0 = 17.2, T_D1 = 18.4, T_GO = 22.6;
+    // ---- the parked van and the stretcher's route: it starts where he lies (pointing along the street), turns the corner and ends pointing at the back doors
+    const DOORS = AOFF - 8.5 * AS, STH = SL + 1.25, DST = 1.6, SLIDE = 2 * SL + 1.8, FLOOR = 3.6, RUN = 8.6, WALKB = 6.5;   // the back face of the van (off), how far a medic stands from his middle, ...
+    interface RPt { d: number; t: number; o: number; a: number; b: number }
+    const route: RPt[] = [];
+    { const t0 = tS, o0 = offM, t1 = AT, o1 = DOORS - DST - SL, k0 = 1.4 * (t1 - t0) + 6, k1 = 1.4 * (o1 - o0) + 6; let d = 0, pt = t0, po = o0;
+      for (let i = 0; i <= 80; i++) {
+        const u = i / 80, u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+        const t = h00 * t0 + h10 * k0 + h01 * t1, o = h00 * o0 + h01 * o1 + h11 * k1;
+        const a = 6 * u * (1 - u) * (t1 - t0) + (3 * u2 - 4 * u + 1) * k0, b = 6 * u * (1 - u) * (o1 - o0) + (3 * u2 - 2 * u) * k1;
+        if (i) d += Math.hypot(t - pt, o - po);
+        pt = t; po = o; const n = Math.hypot(a, b) || 1; route.push({ d, t, o, a: a / n, b: b / n });
+      }
+    }
+    const Lp = route[route.length - 1].d;
+    /** the stretcher: where his middle is (t along, o across the street), which way he points (a along, b across), how high he is held and how far the head-end medic has stepped aside */
+    const STR = { t: 0, o: 0, a: 1, b: 0, ax: 0, az: 0, rise: 0, cLift: 0, aside: 0, v: 0, vS: 0, slide: 0 };
+    const stretch = (s: number) => {
+      const x = Math.min(1, Math.max(0, (s - T_W0) / (T_W1 - T_W0))), dd = Lp * sm01(0, 1, x);
+      let i = 1; while (i < route.length - 1 && route[i].d < dd) i++;
+      const p = route[i - 1], q = route[i], f = Math.min(1, Math.max(0, (dd - p.d) / Math.max(1e-6, q.d - p.d)));
+      const a = lerp(p.a, q.a, f), b = lerp(p.b, q.b, f), n = Math.hypot(a, b) || 1;
+      const y = Math.min(1, Math.max(0, (s - T_S0) / (T_S1 - T_S0))), slide = SLIDE * sm01(0, 1, y);
+      STR.t = lerp(p.t, q.t, f); STR.o = lerp(p.o, q.o, f) + slide; STR.slide = slide; STR.a = a / n; STR.b = b / n;
+      STR.ax = dir.x * STR.a + nrm.x * STR.b; STR.az = dir.z * STR.a + nrm.z * STR.b;
+      STR.cLift = sm01(0, 1, (s - T_L0) / 1.4);
+      STR.rise = 2.2 * STR.cLift + (FLOOR + 0.04 - 2.2) * sm01(0, 1, (dd - (Lp - 6)) / 6);       // held at hip height, then raised to the van's floor over the last few steps
+      STR.aside = sm01(0, 1, (dd - (Lp - 6.5)) / 4);
+      STR.v = x > 0 && x < 1 ? Lp * 6 * x * (1 - x) / (T_W1 - T_W0) : 0; STR.vS = y > 0 && y < 1 ? SLIDE * 6 * y * (1 - y) / (T_S1 - T_S0) : 0;
+    };
+    // the medics' walks, as lines of corners (t, off): out of the cab to Santa (the camera side medic takes his feet, the far side one his head) and back again afterwards
+    const mkPoly = (pts: number[][]) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, cum, L: cum[cum.length - 1] }; };
+    const cabC = [AT - 5.2 * AS, AOFF + 4.2 * AS], cabF = [AT + 5.2 * AS, AOFF + 4.2 * AS];       // the cab doors: the camera's side, and the far side
+    const stF = [tS - STH * 1.35, offM], stH = [tS + STH * 1.35, offM];                            // where they wait beside him
+    const bkF = [AT - 1.2, DOORS - 4.8], bkH = [AT + 2.6, DOORS - 4.8];                           // where they stand back from the doors once he is in
+    const polyF = mkPoly([cabC, [cabC[0] - 3.8, cabC[1] - 5], stF]);
+    const polyH = mkPoly([cabF, [cabF[0] + 2.8, cabF[1] - 8.8], [AT + 9.5, DOORS - 4.2], stH]);
+    const backF = mkPoly([bkF, [AT - 7.6, DOORS - 2.2], [AT - 8.0, AOFF], cabC]);
+    const backH = mkPoly([bkH, [AT + 7.6, DOORS - 2.2], [AT + 8.0, AOFF], cabF]);
+    const polyAt = (P: ReturnType<typeof mkPoly>, d: number, o: THREE.Vector3): number => {   // position (y = 0) and the heading (a yaw) at distance d along the line
+      const dd = Math.min(P.L, Math.max(0, d)); let i = 1; while (i < P.pts.length - 1 && P.cum[i] < dd) i++;
+      const p = P.pts[i - 1], q = P.pts[i], f = (dd - P.cum[i - 1]) / Math.max(1e-6, P.cum[i] - P.cum[i - 1]);
+      sPos(lerp(p[0], q[0], f), lerp(p[1], q[1], f), 0, o);
+      const ht = q[0] - p[0], ho = q[1] - p[1]; return Math.atan2(dir.x * ht + nrm.x * ho, dir.z * ht + nrm.z * ho);
+    };
+    // ---- lying on the road: how high his root must be so that the lowest point of him (his back, his seat, his heels, his hands) just touches it.
+    // The floppy tip of his hat is left out (a soft hat would squash), and the back of his head may sink a little way into the road (the road hides it).
+    const lowVec = new THREE.Vector3(), lowList: { mesh: THREE.Mesh; idx: Uint32Array; skinned: boolean }[] = [];
+    const groundOf = (w: Wobbly3D) => {
+      if (!lowList.length) {
+        const add = (mesh: THREE.Mesh, skinned: boolean) => {
+          const pos = mesh.geometry.attributes.position as THREE.BufferAttribute, cand: number[] = [];
+          for (let i = 0; i < pos.count; i++) { if (!skinned) { const x = pos.getX(i) / 2.92, y = (pos.getY(i) - 2.35) / 2.66, z = pos.getZ(i) / 2.62; if (x * x + y * y + z * z > 1) continue; } cand.push(i); }   // his skull only
+          const st = Math.max(1, Math.floor(cand.length / (skinned ? 800 : 200))), idx: number[] = []; for (let i = 0; i < cand.length; i += st) idx.push(cand[i]);
+          lowList.push({ mesh, idx: Uint32Array.from(idx), skinned });
+        };
+        w.root.children.forEach((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) add(o as THREE.Mesh, true); });
+        w.head.children.forEach((o) => { if ((o as THREE.Mesh).isMesh) add(o as THREE.Mesh, false); });
+      }
+      w.root.position.y = 0; w.root.updateMatrixWorld(true); w.skeleton.update();
+      let body = 1e9, head = 1e9;
+      for (const e of lowList) {
+        const pos = e.mesh.geometry.attributes.position as THREE.BufferAttribute; let lo = 1e9;
+        for (let k = 0; k < e.idx.length; k++) { if (e.skinned) (e.mesh as THREE.SkinnedMesh).getVertexPosition(e.idx[k], lowVec); else lowVec.fromBufferAttribute(pos, e.idx[k]); lowVec.applyMatrix4(e.mesh.matrixWorld); if (lowVec.y < lo) lo = lowVec.y; }
+        if (e.skinned) body = Math.min(body, lo); else head = Math.min(head, lo);
+      }
+      return 0.06 - Math.min(body, head + 0.3);
+    };
+    let yLieS = YL, yLieSet = false;
     // Santa's brown bag (on his back)
     const bag = new THREE.Group();
     { const bm = new THREE.MeshLambertMaterial({ color: 0x8a5a2e }), bt = new THREE.MeshLambertMaterial({ color: 0x5a3a1c });
@@ -1135,24 +1210,76 @@ export function startStreet(mount: HTMLElement): () => void {
       const b3 = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.22, 8, 16).rotateX(Math.PI / 2), bt); b3.position.y = 2.1;
       bag.add(b1, b2, b3); bag.position.set(0, 1.3, -2.3); bag.rotation.x = 0.25; bag.visible = false; disposables.push(bm, bt, b1.geometry, b2.geometry, b3.geometry); }
     santa.chest.add(bag);                                               // on his back, so it leans with him
-    // the cracked road
-    const crack = new THREE.Group();
-    { const mat = new THREE.MeshBasicMaterial({ color: 0x14171e, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-      const pos: number[] = []; let rs = 11; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
-      const seg = (x0: number, z0: number, x1: number, z1: number, w: number) => { const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, nx = -dz / l * w / 2, nz = dx / l * w / 2; pos.push(x0 - nx, 0, z0 - nz, x0 + nx, 0, z0 + nz, x1 + nx * 0.6, 0, z1 + nz * 0.6, x0 - nx, 0, z0 - nz, x1 + nx * 0.6, 0, z1 + nz * 0.6, x1 - nx * 0.6, 0, z1 - nz * 0.6); };
-      const branch = (x: number, z: number, a: number, len: number, w: number, depth: number) => {
-        let cx = x, cz = z, ca = a; const n = 4 + Math.floor(rr() * 2), sl = len / n;
-        for (let i = 0; i < n; i++) { ca += (rr() - 0.5) * 0.9; const nx = cx + Math.cos(ca) * sl, nz = cz + Math.sin(ca) * sl; seg(cx, cz, nx, nz, w * (1 - i / (n + 1))); cx = nx; cz = nz; if (depth > 0 && rr() < 0.45) branch(cx, cz, ca + (rr() < 0.5 ? 1 : -1) * (0.6 + rr() * 0.6), len * 0.45, w * 0.6, depth - 1); }
+    // the cracked road: a big shattered patch (broken slabs, some tilted lighter or darker, with dark gaps between them) and jagged cracks that run out of it across the whole road, on a soft dark pit with him in the middle
+    const crack = new THREE.Group(), CRK = 1.0;                         // CRK: how big it is (at 1 the broken ground is about 14 across and 19 along the street, with cracks running out to 22 across and 29 along)
+    { let rs = 23; const rr = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+      const CW = 768, CH = 1024, WX = 22, WZ = 29, PXU = CW / WX;      // the drawing covers WX across and WZ along the street, PXU pixels to the unit
+      const cv = document.createElement("canvas"); cv.width = CW; cv.height = CH; const g = cv.getContext("2d")!;
+      const px = (x: number) => CW / 2 + x * PXU, pz = (z: number) => CH / 2 + z * PXU;
+      const RX = 7.3, RZ = 9.8;                                         // the heavily broken ground is this ellipse
+      const segs: number[][] = [];                                       // every crack piece: x0, z0, x1, z1, width (drawn at the end, so that the light edges never lie on top of the dark gaps)
+      // broken slabs: cells round seeds that are packed close in the middle and wide apart at the edge
+      const seeds: number[][] = [];
+      for (let k = 0; k < 800 && seeds.length < 28; k++) { const r = Math.pow(rr(), 1.0), a = rr() * Math.PI * 2, x = Math.cos(a) * r * RX * 0.95, z = Math.sin(a) * r * RZ * 0.95; if (seeds.every((s) => Math.hypot(s[0] - x, (s[1] - z) * 0.74) > 1.7 + 0.7 * r)) seeds.push([x, z]); }
+      const ring: number[][] = []; for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2, k = 0.86 + rr() * 0.22; ring.push([Math.cos(a) * RX * k, Math.sin(a) * RZ * k]); }
+      const clip = (poly: number[][], nx: number, nz: number, c: number) => {      // keep the part of a polygon with n.p <= c
+        const out: number[][] = [];
+        for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], da = nx * a[0] + nz * a[1] - c, db = nx * b[0] + nz * b[1] - c;
+          if (da <= 0) out.push(a); if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }
+        return out;
       };
-      for (let k = 0; k < 11; k++) branch(0, 0, (k / 11) * Math.PI * 2 + rr() * 0.4, 7 + rr() * 9, 0.95, 1);
-      const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      const cm = new THREE.Mesh(cg, mat); cm.rotation.y = 0; crack.add(cm);
-      const pit = new THREE.Mesh(new THREE.CircleGeometry(4.0, 20).rotateX(-Math.PI / 2).scale(1, 1, 1.5), mat); pit.position.y = 0.01; crack.add(pit);
-      crack.visible = false; crack.userData.mat = mat; sc.add(crack); disposables.push(mat, cg, pit.geometry); }
+      const fr = (v: number) => v - Math.floor(v);
+      for (let i = 0; i < seeds.length; i++) {
+        let poly = ring;
+        for (let j = 0; j < seeds.length && poly.length > 2; j++) if (j !== i) { const dx = seeds[j][0] - seeds[i][0], dz = seeds[j][1] - seeds[i][1]; poly = clip(poly, dx, dz, (dx * (seeds[i][0] + seeds[j][0]) + dz * (seeds[i][1] + seeds[j][1])) / 2); }
+        if (poly.length < 3) continue;
+        g.fillStyle = rr() < 0.5 ? `rgba(232,237,246,${(0.1 + rr() * 0.16).toFixed(3)})` : `rgba(8,10,16,${(0.16 + rr() * 0.2).toFixed(3)})`;   // a slab that has tilted up catches the light, one that has sunk is darker
+        g.beginPath(); poly.forEach((p, k) => g[k ? "lineTo" : "moveTo"](px(p[0]), pz(p[1]))); g.closePath(); g.fill();
+        for (let k = 0; k < poly.length; k++) {
+          const a = poly[k], b = poly[(k + 1) % poly.length], ra = Math.hypot(a[0] / RX, a[1] / RZ), rb = Math.hypot(b[0] / RX, b[1] / RZ);
+          if (ra > 0.93 && rb > 0.93) continue;                           // no hard outline round the whole patch
+          if (fr(Math.sin((a[0] + b[0]) * 127.1 + (a[1] + b[1]) * 311.7) * 43758.5453) < 0.17) continue;   // the same few edges stay unbroken for both neighbours
+          segs.push([a[0], a[1], b[0], b[1], 0.34 - 0.18 * (ra + rb) / 2]);
+        }
+      }
+      // big cracks running out of the patch: they zigzag, get thinner and fork
+      const fracture = (x: number, z: number, a0: number, len: number, w: number, depth: number) => {
+        const lx = Math.abs(Math.cos(a0)) > 0.01 ? (WX / 2 - 0.3 - Math.abs(x)) / Math.abs(Math.cos(a0)) : 99, lz = Math.abs(Math.sin(a0)) > 0.01 ? (WZ / 2 - 0.3 - Math.abs(z)) / Math.abs(Math.sin(a0)) : 99;
+        len = Math.max(1.2, Math.min(len, lx, lz)); const n = Math.max(3, Math.round(len / 0.85)), sl = len / n; let cx = x, cz = z;
+        for (let i = 0; i < n; i++) {
+          const a = a0 + (rr() - 0.5) * 1.0, nx = cx + Math.cos(a) * sl, nz = cz + Math.sin(a) * sl;
+          segs.push([cx, cz, nx, nz, Math.max(0.06, w * (1 - i / n) ** 1.0)]); cx = nx; cz = nz;
+          if (depth > 0 && i > 0 && i < n - 1 && rr() < 0.22) fracture(cx, cz, a0 + (rr() < 0.5 ? 1 : -1) * (0.6 + rr() * 0.6), len * (0.3 + rr() * 0.2), w * 0.6, depth - 1);
+        }
+      };
+      const NF = 7;
+      for (let k = 0; k < NF; k++) { const a = (k / NF) * Math.PI * 2 + (rr() - 0.5) * 0.6; fracture(Math.cos(a) * RX * 0.8, Math.sin(a) * RZ * 0.8, a, 3.5 + rr() * 5, 0.34, 1); }
+      g.lineCap = "round"; g.lineJoin = "round";
+      g.strokeStyle = "rgba(214,221,234,0.38)";                           // the lit lip of every gap
+      for (const s of segs) { g.lineWidth = (s[4] + 0.08) * PXU; g.beginPath(); g.moveTo(px(s[0]) + 1.6, pz(s[1]) + 1.6); g.lineTo(px(s[2]) + 1.6, pz(s[3]) + 1.6); g.stroke(); }
+      g.strokeStyle = "rgba(8,10,15,0.97)";                               // the gaps themselves
+      for (const s of segs) { g.lineWidth = Math.max(1.4, s[4] * PXU); g.beginPath(); g.moveTo(px(s[0]), pz(s[1])); g.lineTo(px(s[2]), pz(s[3])); g.stroke(); }
+      for (let i = 0; i < 120; i++) {                                     // chips and grit thrown out of it
+        const r = Math.pow(rr(), 0.7), a = rr() * Math.PI * 2, x = Math.cos(a) * r * RX * 1.15, z = Math.sin(a) * r * RZ * 1.15, s = 0.06 + rr() * 0.13, rot = rr() * 3;
+        g.fillStyle = rr() < 0.55 ? "rgba(226,231,240,0.55)" : "rgba(8,10,15,0.7)"; g.beginPath();
+        for (let k = 0; k < 4; k++) { const aa = rot + k * 1.57 + (rr() - 0.5) * 0.7, rr2 = s * (0.7 + rr() * 0.6); g[k ? "lineTo" : "moveTo"](px(x + Math.cos(aa) * rr2), pz(z + Math.sin(aa) * rr2)); }
+        g.closePath(); g.fill();
+      }
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(WX, WZ).rotateX(-Math.PI / 2), mat); net.position.y = 0.02; crack.add(net);
+      // the broken ground under him: a soft, irregular dark patch
+      const cv2 = document.createElement("canvas"); cv2.width = 256; cv2.height = 256; const cx2 = cv2.getContext("2d")!;
+      const grad = cx2.createRadialGradient(128, 128, 6, 128, 128, 120); grad.addColorStop(0, "rgba(8,10,14,0.86)"); grad.addColorStop(0.55, "rgba(8,10,14,0.55)"); grad.addColorStop(1, "rgba(8,10,14,0)");
+      cx2.fillStyle = grad; cx2.beginPath(); for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2, r = 112 * (0.8 + rr() * 0.28); cx2[i ? "lineTo" : "moveTo"](128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } cx2.closePath(); cx2.fill();
+      const tex2 = new THREE.CanvasTexture(cv2); tex2.colorSpace = THREE.SRGBColorSpace;
+      const pmat = new THREE.MeshBasicMaterial({ map: tex2, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const pit = new THREE.Mesh(new THREE.PlaneGeometry(15.5, 20.5).rotateX(-Math.PI / 2), pmat); pit.position.y = 0.01; crack.add(pit);
+      crack.visible = false; crack.userData.mats = [mat, pmat]; sc.add(crack); disposables.push(mat, pmat, tex, tex2, net.geometry, pit.geometry); }
     // dust and tyre smoke
     const dustPool: { s: THREE.Sprite; born: number; vx: number; vz: number; x: number; y: number; z: number; size: number }[] = []; let dustI = 0;
     for (let i = 0; i < 36; i++) { const mt = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0xdde3ee }); const s = new THREE.Sprite(mt); s.visible = false; sc.add(s); disposables.push(mt); dustPool.push({ s, born: -99, vx: 0, vz: 0, x: 0, y: 0, z: 0, size: 3 }); }
-    const puff = (p: THREE.Vector3, t: number, vx: number, vz: number, size = 4) => { const d = dustPool[dustI++ % dustPool.length]; d.born = t; d.x = p.x; d.y = p.y; d.z = p.z; d.vx = vx; d.vz = vz; d.size = size; d.s.visible = true; };
+    const puff = (p: THREE.Vector3, t: number, vx: number, vz: number, size = 4, col = 0xdde3ee) => { const d = dustPool[dustI++ % dustPool.length]; d.born = t; d.x = p.x; d.y = p.y; d.z = p.z; d.vx = vx; d.vz = vz; d.size = size; (d.s.material as THREE.SpriteMaterial).color.setHex(col); d.s.visible = true; };
     const tickDust = (t: number) => { for (const d of dustPool) { const a = t - d.born; if (a < 0 || a > 1.6) { d.s.visible = false; continue; } const u = a / 1.6; d.s.position.set(d.x + d.vx * a, d.y + 1.2 + u * 3, d.z + d.vz * a); const sz = d.size * (0.6 + u * 1.6); d.s.scale.set(sz, sz, 1); (d.s.material as THREE.SpriteMaterial).opacity = 0.7 * (1 - u) ** 1.5; } };
     // the ambulance and its crew
     const amb = buildAmbulance(glowTex); amb.g.scale.setScalar(AS); amb.g.visible = false; sc.add(amb.g); disposables.push({ dispose: amb.dispose } as unknown as THREE.Material);
@@ -1165,13 +1292,13 @@ export function startStreet(mount: HTMLElement): () => void {
     let codeWas = false, santaFree = false, popT = 0, ambSpawned = false, lastDust = 0; const fs = new THREE.Vector3(), L0 = new THREE.Vector3(), SPT = new THREE.Vector3(), FL = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3();
     const freeSanta = () => { if (santaFree) return; santaFree = true; santa.root.getWorldPosition(fs); sc.add(santa.root); santa.root.position.copy(fs); santa.root.scale.setScalar(SS); santa.root.visible = true; santa.legs.forEach((l) => l.rotation.set(0, 0, 0)); bag.visible = true; };
     const seatSanta = () => { santaFree = false; flyer.add(santa.root); santa.root.scale.setScalar(0.5); santa.root.rotation.set(0, Math.PI / 2, 0); santa.root.position.set(0.3, 1.5, 0); santa.root.visible = true; santa.body.rotation.set(0, 0, 0); santa.legs.forEach((l) => (l.rotation.set(-1.45, 0, 0))); bag.visible = false; };
-    const endCode = () => { codeWas = false; santa.resetLimit(); medics.forEach((md) => { md.resetLimit(); strideK.delete(md); }); strideK.delete(santa); camBlend.k = 0; seatSanta(); sleigh.scale.setScalar(2.3); sleigh.visible = false; amb.g.visible = false; crack.visible = false; codeHalt.on = false; ambSpawned = false; medics.forEach((md) => (md.root.visible = false)); amb.openDoors(0); for (const d of dustPool) d.s.visible = false; };
+    const endCode = () => { codeWas = false; santa.resetLimit(); medics.forEach((md) => { md.resetLimit(); strideK.delete(md); }); strideK.delete(santa); camBlend.k = 0; seatSanta(); sleigh.scale.setScalar(2.3); sleigh.visible = false; amb.g.visible = false; crack.visible = false; codeHalt.on = false; codeHalt.noCross = false; dynBoxes.length = 0; yLieSet = false; ambSpawned = false; medics.forEach((md) => (md.root.visible = false)); amb.openDoors(0); for (const d of dustPool) d.s.visible = false; };
     const aim = (a: Wobbly3D, dx: number, dz: number) => { a.root.rotation.y = Math.atan2(dx, dz); };
     const strideK = new WeakMap<Wobbly3D, number>();                    // how hard each of them is walking, eased so that starting and stopping a walk is not a snap
     const stride = (a: Wobbly3D, ph: number, k = 1) => { const c = (strideK.get(a) ?? 0), n = c + (k - c) * (1 - Math.exp(-fdt * 8)); strideK.set(a, n); a.arms[0].rotation.set(0, 0, 0.3); a.arms[1].rotation.set(0, 0, -0.3); a.walk(ph, n); };
     const tickCode = (t: number, m: number) => {
-      if (!codeWas) { santa.resetLimit(); medics.forEach((md) => md.resetLimit()); }
-      codeWas = true; camBlend.k = 0; sleigh.scale.setScalar(1.7); santa.root.rotation.order = "YXZ";   // the camera stays where it is
+      if (!codeWas) { santa.resetLimit(); medics.forEach((md) => md.resetLimit()); yLieSet = false; }
+      codeWas = true; camBlend.k = 0; sleigh.scale.setScalar(1.0); santa.root.rotation.order = "YXZ";   // at 1.0 he is the same size in the sleigh as he is everywhere else (0.5)   // the camera stays where it is
       // ---- the sleigh: glides in, hovers while Santa slips out, then leaves
       sleigh.visible = m < 18;
       if (sleigh.visible) {
@@ -1194,6 +1321,7 @@ export function startStreet(mount: HTMLElement): () => void {
       const limp = () => { santa.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * -0.5; a.rotation.x = 0; }); };
       const aw = (i: number, z: number) => (i ? 1 : -1) * z;            // arm i swung outwards/up by z (arm 0 is the negative side)
       const putAbout = (c: THREE.Vector3) => { vA.copy(CL).applyQuaternion(S.quaternion); S.position.copy(c).sub(vA); };   // place him so that his middle is at c (tumbles turn about the middle, not the feet)
+      let ground = false, lift = 0;                                       // set by a pose that lies on the road: he is then put at the height where he touches it (plus `lift`)
       let after: (() => void) | null = null;                              // set by a pose that wants its own elbows or knees once finish() has filled in the rest
       santa.body.rotation.set(0, 0, 0); if (m >= 8) S.scale.setScalar(SS);
       if (m < 8) {                                                       // sitting in the sleigh, then startled
@@ -1255,22 +1383,17 @@ export function startStreet(mount: HTMLElement): () => void {
           santa.arms.forEach((a, i) => { a.rotation.z = aw(i, 1.9 + Math.sin(t * 11 + i) * 0.35); a.rotation.x = Math.sin(t * 8.5 + i) * 0.7; }); santa.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 9.5 + i * 2) * 0.9));
         }
       } else {
-        // ---- on the road: he lies along the street (head towards the ambulance), half-sits facing the camera and holds his head, then is lifted and carried head first into the ambulance
-        S.visible = m < STOP + 11.8; S.scale.setScalar(SS); bag.visible = false;
-        const s = m - STOP, sinceHit = m - T_HIT;
-        const cLift = sm01(0, 1, (s - 5.0) / 1.4);
-        const sit = sm01(0, 1, (m - T_SIT) / 2.0) * (1 - sm01(0, 1, (s - 4.2) / 0.8));
+        // ---- on the road: he lies along the street (head towards the ambulance), half-sits and holds his head, lies back as the medics arrive, is lifted and carried head first round the corner and slid into the back of the van
+        const s = m - STOP, sinceHit = m - T_HIT; stretch(s);
+        S.visible = s < T_S1 + 0.6; S.scale.setScalar(SS); bag.visible = false;
+        const sit = sm01(0, 1, (m - T_SIT) / 2.0) * (1 - sm01(0, 1, (s - T_BACK) / 0.9));
         const bounce = sinceHit < 0.7 ? 1.6 * Math.sin(Math.PI * sinceHit / 0.7) * (1 - sinceHit / 0.7) : 0;
-        vA.copy(dir);                                                      // from his feet towards his head (his head is towards the ambulance)
-        if (s >= 5.0) {
-          const car = sm01(0, 1, (s - 6.4) / 3.4), ins = sm01(0, 1, (s - 9.8) / 2.0);
-          sPos(lerp(tS, tDoor - SL - 2.2, car) + ins * (2 * SL + 3.5), offM, lerp(1.7, 3.4, cLift), V2);
-        } else sPos(tS, offM, 1.7 + bounce, V2);
-        V2.addScaledVector(vA, -SL);                                       // the root is at his feet
-        S.position.copy(V2); S.rotation.set(-Math.PI / 2, psiL, 0);
+        ground = true; lift = bounce + STR.rise;
+        sPos(STR.t, STR.o, 0, V2); V2.x -= STR.ax * SL; V2.z -= STR.az * SL;      // the root is at his feet
+        S.position.set(V2.x, 0, V2.z); S.rotation.set(-Math.PI / 2, Math.atan2(-STR.ax, -STR.az), 0);
         santa.body.rotation.x = 0.95 * sit;
         const rub = Math.max(0, Math.sin(t * 0.9)) * sit, wob = Math.sin(t * 5.5) * rub;
-        if (s < 5.0) {
+        if (s < T_BACK + 1.0) {
           santa.arms[0].rotation.x = 0.7 * sit; santa.arms[0].rotation.z = -(0.4 * sit + 0.5 * (1 - sit));                          // his far arm is braced behind him, straight
           santa.arms[1].rotation.x = -0.42 * sit + 0.1 * wob; santa.arms[1].rotation.z = 0.5 * (1 - sit) + 2.29 * sit;               // the near arm comes up beside his head ...
           santa.head.rotation.x = 0.25 * sit; santa.head.rotation.y = Math.sin(t * 0.7) * 0.1 * sit;
@@ -1280,58 +1403,72 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       santa.limit(fdt); santa.finish(fdt);                                 // a pose that changes in one frame glides; then elbows, knees, wrists and the bend of his back follow whatever pose he is in
       if (after) after();                                                  // poses that need an elbow or knee of their own go on top
-      // ---- the crack in the road appears when he lands
-      { const hit = m >= T_HIT && m < STOP + 19; crack.visible = hit; const mat = crack.userData.mat as THREE.MeshBasicMaterial; mat.opacity = hit ? Math.min(0.85, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + 17)) / 2)) : 0;
-        crack.position.set(0, 0, 0); const cp = sPos(tS, offM, 0.12); crack.position.copy(cp); crack.rotation.y = headingTo(0, 1); crack.scale.setScalar(0.5 * Math.min(1, 0.25 + (m - T_HIT) * 3)); }
+      if (ground) {                                                        // he lies ON the road: his height comes from the pose he is in, so his back (or his seat, or his heels) just touches it; frozen once he is lifted
+        if (!yLieSet) { yLieSet = true; yLieS = YL; }
+        if (STR.cLift < 0.01) yLieS += (groundOf(santa) - yLieS) * (1 - Math.exp(-fdt * 16));
+        S.position.y = yLieS + lift;
+      }
+      // ---- the crack in the road appears when he lands: a big patch of it, long ways along the street, with him in the middle
+      { const hit = m >= T_HIT && m < STOP + 30; crack.visible = hit; const ck = hit ? Math.min(1, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + 27)) / 3)) : 0, cms = crack.userData.mats as THREE.MeshBasicMaterial[]; cms[0].opacity = 0.9 * ck; cms[1].opacity = ck;
+        sPos(tS, offM, 0.12, crack.position); crack.rotation.y = Math.atan2(dir.x, dir.z); crack.scale.setScalar(CRK * Math.min(1, 0.25 + (m - T_HIT) * 3)); }
       if (m >= T_HIT && m < T_HIT + 0.1 && t - lastDust > 1) { lastDust = t; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; puff(sPos(tS, offM, 0.3, V1), t, Math.cos(a) * 5, Math.sin(a) * 5, 5); } }
-      // ---- the cars stop while he lies there
-      codeHalt.on = m >= T_TIP && m < STOP + 19;
-      // ---- the ambulance
-      if (m >= T_AMB && m < STOP + 27) {
+      // ---- the cars stop while he lies on the road, and nobody starts to cross it
+      codeHalt.on = m >= T_TIP && m < STOP + 13.5; codeHalt.noCross = true;
+      // ---- the ambulance races down the road, slides off it into the dirt on the market side, swings round and stops with its back to Santa and its nose pointing to the right; later it pulls away round to the right
+      if (m >= T_AMB && m < STOP + 28) {
         if (!ambSpawned) { ambSpawned = true; for (const c of vehs) if (c.dirn > 0 && c.t > tS - 20) { c.t = T_MIN - 30; c.v = 0; } }   // anyone still ahead in its lane gets out of its way
         amb.g.visible = true;
-        const mB = T_AMB + (330 - D0) / VA; let dist: number, yawE = Math.PI, off = 42.5, speed = VA, lean = 0, brake = 0;
-        if (m < mB) dist = 330 - VA * (m - T_AMB);
-        else if (m < STOP) { const u = (m - mB) / DB; dist = D0 * (1 - u) ** 2; speed = 2 * D0 / DB * (1 - u); const k = sm01(0.12, 0.95, u); yawE = Math.PI * (1 + k); off = lerp(42.5, offEnd, k); lean = 0.16 * Math.sin(Math.PI * k); brake = -0.05 * (1 - u); }
-        else if (m < STOP + 17.2) { dist = 0; yawE = 2 * Math.PI; off = offEnd; speed = 0; }
-        else { const a = (m - STOP - 17.2); dist = 0.5 * 26 * a * a; speed = 26 * a; yawE = 2 * Math.PI; off = offEnd; brake = 0.035; }
-        const sign = m >= STOP + 16.4 ? 1 : 1;
-        const at2 = sPos(tEnd + dist * sign, off, 0.06); amb.g.position.copy(at2); amb.g.rotation.y = carYaw + yawE;
+        const s = m - STOP; let ct = 330 - VA * (m - T_AMB), co = 42.5, yawE = Math.PI, speed = VA, lean = 0, brake = 0;
+        if (m >= T_B && m < STOP) {
+          const u = (m - T_B) / DB, k = sm01(0.3, 0.95, u);
+          ct = AT + D0 * (1 - u) ** 2; co = lerp(42.5, AOFF, sm01(0.45, 1, u)); speed = 2 * D0 / DB * (1 - u);
+          yawE = Math.PI * (1 + 0.5 * k); lean = 0.16 * Math.sin(Math.PI * k); brake = -0.05 * (1 - u);
+        } else if (m >= STOP) {
+          ct = AT; co = AOFF; yawE = 1.5 * Math.PI; speed = 0;
+          if (s >= T_GO) {                                                 // pulls away: a little forward, then round to the right and off down the street towards the camera
+            const a = s - T_GO, D = 7 * a * a, R = 14, d1 = 3; speed = 14 * a; brake = 0.035;
+            if (D < d1) co = AOFF + D;
+            else if (D < d1 + R * Math.PI / 2) { const ph = (D - d1) / R; ct = AT - R + R * Math.cos(ph); co = AOFF + d1 + R * Math.sin(ph); yawE = 1.5 * Math.PI - ph; lean = -0.1 * Math.sin(2 * ph); }
+            else { ct = AT - R - (D - d1 - R * Math.PI / 2); co = AOFF + d1 + R; yawE = Math.PI; }
+          }
+        }
+        sPos(ct, co, 0.06, amb.g.position); amb.g.rotation.y = carYaw + yawE; amb.g.updateMatrixWorld(true);
         amb.body.rotation.x = lean; amb.body.rotation.z = brake;
         for (const w of amb.wheels) w.rotation.z -= speed * 0.016 / (amb.R * AS);
         amb.flash(t, 1);
-        const doorOpen = sm01(0, 1, (m - STOP - 1.0) / 1.0) * (1 - sm01(0, 1, (m - STOP - 12.6) / 1.2)); amb.openDoors(doorOpen);
-        if (m >= mB && m < STOP && t - lastDust > 0.05) { lastDust = t; for (const sx2 of [-4.5, 4.5]) { const wp = new THREE.Vector3(-4.9, 0.4, sx2); amb.g.localToWorld(wp); puff(wp, t, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 4.5); } }
-      } else if (m >= STOP + 27) amb.g.visible = false;
-      // ---- the crew: two medics get out, walk to Santa, lift him (turning him to lie along the street), carry him to the rear doors and slide him in
+        amb.openDoors(sm01(0, 1, (s - 1.0) / 1.0) * (1 - sm01(0, 1, (s - T_D0) / (T_D1 - T_D0))));
+        if (((m >= T_B && m < STOP) || (s >= T_GO && s < T_GO + 2.4)) && t - lastDust > 0.05) { lastDust = t; for (const sz of [-4.5, 4.5]) { const wp = V1.set(-4.9, 0.4, sz); amb.g.localToWorld(wp); puff(wp, t, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 5.5, co > 52 ? 0xb69d7e : 0xdde3ee); } }
+        if (m >= T_B && s < T_GO + 3.0) { ambBox.x = amb.g.position.x; ambBox.z = amb.g.position.z; ambBox.s = Math.cos(amb.g.rotation.y); ambBox.c = -Math.sin(amb.g.rotation.y); if (!dynBoxes.length) dynBoxes.push(ambBox); }   // the strollers walk round it
+        else dynBoxes.length = 0;
+      } else { if (m >= STOP + 28) amb.g.visible = false; dynBoxes.length = 0; }
+      // ---- the crew: two medics get out of the cab, run across to Santa, lift him and carry him head first round the corner to the back of the van, slide him in, shut the doors and drive off
       {
-        const s = m - STOP, aW = (lx: number, lz: number, o = new THREE.Vector3()) => sPos(tEnd + lx * AS, offEnd + lz * AS, 0, o);
-        const car = sm01(0, 1, (s - 6.4) / 3.4), ins = sm01(0, 1, (s - 9.8) / 2.0), aside = sm01(0, 1, (s - 9.3) / 0.6);
-        const ct = lerp(tS, tDoor - SL - 2.2, car), ctT = ct + ins * (2 * SL + 3.5);                // the middle of the stretcher, without and with the slide into the van
-        const crew = (md: Wobbly3D, side: number, t0: number, start: THREE.Vector3, via: THREE.Vector3) => {
-          if (s < t0 || s >= 17.2) { md.root.visible = false; return; }
-          md.root.visible = true;
-          const along = side * (SL + 1.25);                                                          // the first medic takes his feet, the second his head
-          const stationAt = sPos(tS + along * 1.35, offM, 0, new THREE.Vector3());                  // where he waits beside Santa
-          const hold = sPos(side < 0 ? ctT : ct, offM, 0, new THREE.Vector3()).addScaledVector(dir, along).addScaledVector(nrm, side > 0 ? -2.6 * aside : 0);
-          const go = (a: THREE.Vector3, b: THREE.Vector3, u: number) => { md.root.position.lerpVectors(a, b, Math.min(1, Math.max(0, u))); aim(md, b.x - a.x, b.z - a.z); stride(md, t * 9, u > 0 && u < 1 ? 1 : 0); };
-          if (s < 5.0) {
-            const T1 = 1.6, tw = 5.0 - t0 - T1 - 0.3;
-            if (s - t0 < T1) go(start, via, (s - t0) / T1); else go(via, stationAt, (s - t0 - T1) / tw);
-            if (s - t0 - T1 >= tw) { aim(md, -side * dir.x, -side * dir.z); md.arms.forEach((a) => { a.rotation.x = -0.6; }); }
-          } else if (s < 12.6) {
-            md.root.position.copy(hold); aim(md, dir.x, dir.z);
-            const mv = (s > 6.4 && s < 9.4) || (side < 0 && s > 9.8 && s < 11.8) ? 1 : 0; stride(md, t * 8, mv * 0.9);
-            md.arms.forEach((a, i) => { a.rotation.x = side < 0 ? -0.9 : 0.8; a.rotation.z = aw(i, 0.15); });
-          } else {
-            const goal = aW(4.2, -side * 5.6), u = sm01(0, 1, (s - 12.6) / 4.2);
-            go(hold, goal, u); if (u >= 0.98) md.root.visible = false;
+        const s = m - STOP; stretch(s);
+        const turnTo = (a: Wobbly3D, yaw: number, k = 10) => { a.root.rotation.y += wrapA(yaw - a.root.rotation.y) * (1 - Math.exp(-fdt * k)); };
+        const crew = (md: Wobbly3D, side: number, t0: number, run: ReturnType<typeof mkPoly>, back: ReturnType<typeof mkPoly>, st: number[], end: number[], bk: number[]) => {
+          const tArr = t0 + run.L / RUN, tB0 = T_S1 + 0.9, tHome = T_D1 + back.L / WALKB;     // when he gets to his place beside Santa, when he has stepped back from the doors, when he is back at the cab
+          if (s < t0 || s >= tHome) { md.root.visible = false; return; }
+          const first = !md.root.visible; md.root.visible = true; const P = md.root.position;
+          let amp = 0, ph = t * 9, yaw = md.root.rotation.y, reach: number | null = null, k = 10;
+          if (s < tArr) { yaw = polyAt(run, (s - t0) * RUN, P); amp = 1; ph = t * 10.5; k = 14; }
+          else if (s < T_ST0) { sPos(st[0], st[1], 0, P); yaw = Math.atan2(-side * dir.x, -side * dir.z); reach = -0.6; k = 8; }
+          else if (s < T_S1) {                                             // steps in beside him, takes hold and carries: the feet medic behind (looking the way they go), the head medic in front
+            const stp = sm01(0, 1, (s - T_ST0) / 0.8), al = side > 0 ? lerp(STH, 1.0, STR.aside) : STH, lat = side > 0 ? 2.4 * STR.aside : 0;
+            sPos(st[0], st[1], 0, V2); sPos(STR.t + side * al * STR.a + lat, STR.o - (side > 0 ? STR.slide : 0) + side * al * STR.b, 0, V1);
+            P.set(lerp(V2.x, V1.x, stp), 0, lerp(V2.z, V1.z, stp)); yaw = Math.atan2(STR.ax, STR.az);
+            const carry = side < 0 ? -0.9 - 0.55 * sm01(0, 1, (STR.rise - 2.2) / 1.4) : 0.8 * (1 - sm01(0.3, 1, STR.aside));
+            reach = lerp(-0.6, carry, stp); amp = Math.min(1, (STR.v + STR.vS) / 4.5) * 0.9; ph = t * 8;
           }
+          else if (s < tB0) { const u = sm01(0, 1, (s - T_S1) / 0.9); sPos(lerp(end[0], bk[0], u), lerp(end[1], bk[1], u), 0, P); yaw = Math.atan2(STR.ax, STR.az); reach = side < 0 ? -0.5 : 0; amp = 0.5 * Math.sin(Math.PI * u); ph = t * 7; }
+          else if (s < T_D1) { sPos(bk[0], bk[1], 0, P); yaw = Math.atan2(nrm.x, nrm.z); k = 8; }   // stands back while the doors swing shut
+          else { yaw = polyAt(back, (s - T_D1) * WALKB, P); amp = 0.9; ph = t * 8.5; k = 12; }
+          if (first) md.root.rotation.y = yaw; else turnTo(md, yaw, k);
+          stride(md, ph, amp);
+          if (reach !== null) md.arms.forEach((a, i) => { a.rotation.x = reach!; a.rotation.z = aw(i, 0.15); });
           md.limit(fdt); md.finish(fdt);
         };
-        const cabCam = aW(4.2, 5.6), cabFar = aW(4.2, -5.6);
-        crew(medics[0], -1, 0.5, cabCam, sPos(tS + 9, offM + 6.2, 0, new THREE.Vector3()));        // gets out on the camera side
-        crew(medics[1], 1, 1.2, cabFar, sPos(tS + 9, offM - 6.2, 0, new THREE.Vector3()));         // gets out on the far side
+        crew(medics[0], -1, 0.3, polyF, backF, stF, [AT, DOORS - DST - SL + SLIDE - STH], bkF);       // gets out on the camera's side and takes his feet
+        crew(medics[1], 1, 0.8, polyH, backH, stH, [AT + 2.4, DOORS - DST - SL + 1.0], bkH);          // gets out on the far side and takes his head
       }
     };
     let fallY = 0, lastFlakeT = 0, fdt = 1 / 60;
@@ -1381,7 +1518,7 @@ export function startStreet(mount: HTMLElement): () => void {
         step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
         render: () => renderer.render(sc, camera), renderWith: (c: THREE.Camera) => renderer.render(sc, c),
         setHour: (h: number) => { window.__xmasHour = h; curEnv = envNow(); applyEnv(curEnv); },
-        camera, crowd, vehs, vends, shopSpots, poles, stallBoxes, slots, WP, scene: sc, santa, medics, sleigh,
+        camera, crowd, vehs, vends, shopSpots, poles, stallBoxes, slots, WP, scene: sc, santa, medics, sleigh, amb, crack, at, codeInfo: () => ({ tS, offM, AT, AOFF, AS, SL, STOP, T_AMB, T_B, T_HIT, T_SIT, YL, Lp, FEET: FEET.toArray(), psiL, dir: dir.toArray(), nrm: nrm.toArray(), T: { T_BACK, T_ST0, T_L0, T_W0, T_W1, T_S0, T_S1, T_D0, T_D1, T_GO }, runs: [polyF.L, polyH.L, backF.L, backH.L] }),
         snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
       };
     } else {
