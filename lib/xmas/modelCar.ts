@@ -10,7 +10,7 @@ import type { Car } from "./cars";
 export interface ModelData { q: number; p: string; f: string; c: string }
 export interface SeatSpec { x: number; z: number; wide: number; heads: number[] }
 /** one triangle of the model as the fix hook sees it: its colour slot, where its middle is, which way it faces (unit normal) and how far its corners reach */
-export interface FaceInfo { slot: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
+export interface FaceInfo { slot: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; area: number; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 export const GONE = -1;      // what a fix returns to take a face away
 export interface ModelCfg {
   data: ModelData;
@@ -44,9 +44,9 @@ export function patchFaces(c: Uint8Array, p: Int16Array, f: Uint16Array, q: numb
   for (let i = 0; i < c.length; i++) {
     const a = [0, 1, 2].map((j) => [0, 1, 2].map((k) => p[f[i * 3 + j] * 3 + k] / q));
     const ux = a[1][0] - a[0][0], uy = a[1][1] - a[0][1], uz = a[1][2] - a[0][2], vx = a[2][0] - a[0][0], vy = a[2][1] - a[0][1], vz = a[2][2] - a[0][2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const raw = Math.hypot(nx, ny, nz), nl = raw || 1; nx /= nl; ny /= nl; nz /= nl;
     const ex = (k: number) => [Math.min(a[0][k], a[1][k], a[2][k]), Math.max(a[0][k], a[1][k], a[2][k])];
-    const r = fix({ slot: c[i], x: (a[0][0] + a[1][0] + a[2][0]) / 3, y: (a[0][1] + a[1][1] + a[2][1]) / 3, z: (a[0][2] + a[1][2] + a[2][2]) / 3, nx, ny, nz, x0: ex(0)[0], x1: ex(0)[1], y0: ex(1)[0], y1: ex(1)[1], z0: ex(2)[0], z1: ex(2)[1] });
+    const r = fix({ slot: c[i], x: (a[0][0] + a[1][0] + a[2][0]) / 3, y: (a[0][1] + a[1][1] + a[2][1]) / 3, z: (a[0][2] + a[1][2] + a[2][2]) / 3, nx, ny, nz, area: raw / 2, x0: ex(0)[0], x1: ex(0)[1], y0: ex(1)[0], y1: ex(1)[1], z0: ex(2)[0], z1: ex(2)[1] });
     if (r !== undefined) c[i] = r < 0 ? 255 : r;      // 255 = gone: no part of the car picks it up
   }
 }

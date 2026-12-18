@@ -17,7 +17,7 @@ const DROP = 0.35;                                  // the body sits this much l
 /** touch-ups to the model */
 const fix = (f: FaceInfo): number | undefined => {
   if (f.slot === 2 && f.x < -6.3) return GONE;                                                      // the black bumper bar, its two legs and the plate behind the bed
-  if (f.slot !== 1 && f.x0 < -6.6 && f.y < 1.95 && f.ny > -0.9) return GONE;                          // and the long thin slivers of frame that poked out behind the bed (its own underside stays)
+  if (f.slot !== 1 && f.x0 < -6.6 && f.y < 1.95 && !(f.ny < -0.9 && f.area > 0.12)) return GONE;      // and the long thin slivers of frame that poked out behind the bed (the bed's own underside stays)
   if (f.slot === 2 && f.x > 4 && f.x < 5.3 && f.y < 1.5 && f.z > 2.9 && f.z < 3.1) return GONE;     // a leftover wheel disc beside the front right wheel, which would sink into the road now the body is lower
   return undefined;
 };
