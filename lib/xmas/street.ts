@@ -1098,7 +1098,7 @@ export function startStreet(mount: HTMLElement): () => void {
     sleigh.scale.setScalar(2.3); sleigh.rotation.order = "YZX"; sleigh.visible = false; sc.add(sleigh);
     const sA = at(430, 340), sB = at(30, -230), pathP = new THREE.Vector3(), pathQ = new THREE.Vector3();
     const pathAt = (u: number, out: THREE.Vector3) => { out.lerpVectors(sA, sB, u); out.y = 82 + 20 * (1 - u) + Math.sin(u * 14) * 4; out.x += Math.sin(u * 9) * 14; out.z += Math.cos(u * 9) * 8; return out; };
-    const santaOk = () => { if (window.__xmasSantaTest) return true; const d = new Date(), y = d.getFullYear(); return [y - 1, y, y + 1].every((yr) => Math.abs((d.getTime() - new Date(yr, 11, 25).getTime()) / 864e5) > 5); };
+    const santaOk = () => !!window.__xmasSantaTest || !codeSeason();   // Santa only flies across the sky outside the five days before and after Christmas; in those days (Dec 20-30) he pays his secret-code visit instead, after dark
     const SLEIGH_PERIOD = 300, SLEIGH_OFFSET = 40, SLEIGH_DUR = 24; let sleighCycle = -2, sleighOn = false;
     const tickSleigh = (t: number, u: number) => {
       pathAt(u, pathP); pathAt(Math.min(1, u + 0.01), pathQ); const vx = pathQ.x - pathP.x, vz = pathQ.z - pathP.z, vy = pathQ.y - pathP.y;
