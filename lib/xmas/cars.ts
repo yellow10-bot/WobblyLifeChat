@@ -9,7 +9,7 @@ import { buildWhitePickup } from "./whitePickup";
 import { buildTealCar } from "./tealCar";
 import { buildWagonTruck } from "./wagonTruck";
 import { buildPurpleVan } from "./purpleVan";
-import { buildBlueTrike } from "./blueTrike";
+import { buildBlueTrike, TRIKE_SCALE } from "./blueTrike";
 import { addDriver, type DriverSpec } from "./driver";
 import type { Wobbly3D } from "./wobbly3d";
 
@@ -30,7 +30,7 @@ const DRIVERS: Record<number, DriverSpec> = {
   3: { x: 1.3, z: 1.6, sill: 3.39, s: 0.31, wx: 2.75, wy: 3.0, outfit: 0 },
   4: { x: 2.95, z: 1.38, sill: 3.89, s: 0.32, wx: 4.24, wy: 3.33, outfit: 6 },
   5: { x: 1.0, z: 1.65, sill: 3.5, s: 0.34, wx: 2.5, wy: 3.0, outfit: 4 },
-  6: { x: -1.15, z: 1.8, sill: 4.12, s: 0.34, wx: -0.29, wy: 4.3, outfit: 5 },
+  6: { x: -1.15 * TRIKE_SCALE[0], z: 1.8 * TRIKE_SCALE[2], sill: 4.12 * TRIKE_SCALE[1], s: 0.34, wx: -0.29 * TRIKE_SCALE[0], wy: 4.3 * TRIKE_SCALE[1], outfit: 5 },   // the three-wheeler is shrunk, the driver is not
 };
 // the body-paint colours of each model (its main colour first, then the lighter and darker shades of it). Everything else stays as it is.
 const PAINT: Record<number, string[] | undefined> = {

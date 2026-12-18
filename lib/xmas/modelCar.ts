@@ -9,10 +9,14 @@ import type { Car } from "./cars";
 
 export interface ModelData { q: number; p: string; f: string; c: string }
 export interface SeatSpec { x: number; z: number; wide: number; heads: number[] }
+/** one triangle of the model as the fix hook sees it: its colour slot, where its middle is, which way it faces (unit normal) and how far its corners reach */
+export interface FaceInfo { slot: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
+export const GONE = -1;      // what a fix returns to take a face away
 export interface ModelCfg {
   data: ModelData;
   pal: string[];           // one colour per colour slot in the data
   glass: number;           // the slot that becomes see-through glass
+  clearGlass?: number;     // a second glass slot for panes that must stay see-through from both sides: they get no dark lining behind them (see `fix`)
   lamps: number[];         // slots drawn unlit, so they stay bright when the street dims
   L: number; W: number;    // bumper to bumper and body width (street units)
   R: number; tyre: number; hub: string;   // wheel radius, tyre width, hub colour
@@ -27,21 +31,36 @@ export interface ModelCfg {
   wheel?: { x: number; y: number; z: number };     // the middle of the steering wheel
   dash?: { x: number; y: number; w: number; h: number; d: number };   // a dark block under the windscreen
   heads: [number, number, number][]; tails: [number, number, number][];
-  tubs?: { x: number; y: number; z: number; r: number; len: number; flat: number; color: string }[];   // rounded wheel tubs over the wheel openings in a pickup bed (a cylinder along z, flattened to `flat` of its height)
+  tubs?: { x: number; y: number; z: number; r: number; len: number; flat: number; color: string; cap?: { color: string; side: number } }[];   // rounded wheel tubs over the wheel openings in a pickup bed (a cylinder along z, flattened to `flat` of its height)
   plates?: { x: number; y: number; z: number; w: number; h: number; d: number; color: string }[];   // flat boxes in body colours that fill holes in the model (the floor around a bed's wheel tubs)
   lift?: number;           // how far the whole body (not the wheels) sits above where the model has it: bigger wheels need the car raised by the difference
   lampBoxes?: { x: number; y: number; z: number; w: number; h: number; d: number; color: string }[];   // extra unlit lamps (tail lights) added on top of the model
+  fix?: (face: FaceInfo) => number | undefined;   // touch up single faces of the model: return another colour slot to repaint a face, GONE to take it away, or nothing to leave it
+  scale?: [number, number, number];   // make the whole model (not the wheels, not the driver) longer/taller/wider by these factors, about the middle of the car at ground level; everything else in the config stays in the model's own units
+}
+
+/** runs `fix` over every triangle of a model and applies what it answers to the per-face colour slots in `c` (a slot to repaint, GONE to take the face away) */
+export function patchFaces(c: Uint8Array, p: Int16Array, f: Uint16Array, q: number, fix: (face: FaceInfo) => number | undefined) {
+  for (let i = 0; i < c.length; i++) {
+    const a = [0, 1, 2].map((j) => [0, 1, 2].map((k) => p[f[i * 3 + j] * 3 + k] / q));
+    const ux = a[1][0] - a[0][0], uy = a[1][1] - a[0][1], uz = a[1][2] - a[0][2], vx = a[2][0] - a[0][0], vy = a[2][1] - a[0][1], vz = a[2][2] - a[0][2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    const ex = (k: number) => [Math.min(a[0][k], a[1][k], a[2][k]), Math.max(a[0][k], a[1][k], a[2][k])];
+    const r = fix({ slot: c[i], x: (a[0][0] + a[1][0] + a[2][0]) / 3, y: (a[0][1] + a[1][1] + a[2][1]) / 3, z: (a[0][2] + a[1][2] + a[2][2]) / 3, nx, ny, nz, x0: ex(0)[0], x1: ex(0)[1], y0: ex(1)[0], y1: ex(1)[1], z0: ex(2)[0], z1: ex(2)[1] });
+    if (r !== undefined) c[i] = r < 0 ? 255 : r;      // 255 = gone: no part of the car picks it up
+  }
 }
 
 const bytes = (s: string) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
 
 export function buildModelCar(cfg: ModelCfg): Car {
   const D = cfg.data, p = new Int16Array(bytes(D.p)), f = new Uint16Array(bytes(D.f)), c = new Uint8Array(bytes(D.c));
+  if (cfg.fix) patchFaces(c, p, f, D.q, cfg.fix);       // touch-ups: repaint or drop single faces (a stray patch of body colour inside a bed, a window drawn several times over)
   const col = cfg.pal.map((h) => new THREE.Color(h));
   const lamp = new Set(cfg.lamps);
   /** every face whose colour slot passes `pick`, as one non-indexed mesh with per-vertex colour */
   const part = (pick: (slot: number) => boolean, smooth: boolean) => {
-    const idx: number[] = []; for (let i = 0; i < c.length; i++) if (pick(c[i])) idx.push(i);
+    const idx: number[] = []; for (let i = 0; i < c.length; i++) if (c[i] !== 255 && pick(c[i])) idx.push(i);
     const pos = new Float32Array(idx.length * 9), clr = new Float32Array(idx.length * 9);
     idx.forEach((fi, k) => {
       const kc = col[c[fi]];
@@ -56,7 +75,8 @@ export function buildModelCar(cfg: ModelCfg): Car {
     g.setAttribute("color", new THREE.BufferAttribute(clr, 3));
     return g;
   };
-  const gBody = part((s) => s !== cfg.glass && !lamp.has(s), true), gGlass = part((s) => s === cfg.glass, false);
+  const gBody = part((s) => s !== cfg.glass && s !== cfg.clearGlass && !lamp.has(s), true), gGlass = part((s) => s === cfg.glass, false);
+  const gClear = cfg.clearGlass === undefined ? null : part((s) => s === cfg.clearGlass, false);
   const boxLamps = (cfg.lampBoxes ?? []).map((b) => {
     const q = new THREE.BoxGeometry(b.w, b.h, b.d).translate(b.x, b.y, b.z).toNonIndexed(), k = new THREE.Color(b.color), n = q.getAttribute("position").count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
@@ -88,9 +108,12 @@ export function buildModelCar(cfg: ModelCfg): Car {
   })();
   const mSeat = new THREE.MeshPhongMaterial({ color: "#454a55", flatShading: true, shininess: 12, specular: 0x222222 }), mFloor = new THREE.MeshPhongMaterial({ color: "#26282e", flatShading: true, shininess: 5 });
   const body = new THREE.Group(), g = new THREE.Group(), lift = cfg.lift ?? 0; body.position.y = lift; g.add(body);
+  const [sx, sy, sz] = cfg.scale ?? [1, 1, 1];
+  const shell = new THREE.Group(); shell.scale.set(sx, sy, sz); body.add(shell);   // the model and what is built inside it; the driver is added to `body` (never scaled), so he keeps his size
   const tubGeos = (cfg.tubs ?? []).map((t) => {
     const q = new THREE.CylinderGeometry(t.r, t.r, t.len, 16).rotateX(Math.PI / 2).scale(1, t.flat, 1).translate(t.x, t.y, t.z).toNonIndexed(), k = new THREE.Color(t.color), n = q.getAttribute("position").count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
+    const kc = new THREE.Color(t.cap?.color ?? t.color), nz = q.getAttribute("normal");
+    for (let i = 0; i < n; i++) { const c = t.cap && nz.getZ(i) * t.cap.side > 0.9 ? kc : k; a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }   // the end cap on the `side` it names (the one seen through the wheel arch) can have its own colour
     q.deleteAttribute("uv"); q.setAttribute("color", new THREE.BufferAttribute(a, 3)); return q;
   });
   const plateGeos = (cfg.plates ?? []).map((b) => {
@@ -101,9 +124,10 @@ export function buildModelCar(cfg: ModelCfg): Car {
   const gTubs = tubGeos.length || plateGeos.length ? mergeGeometries([...tubGeos, ...plateGeos], false)! : null;
   const mBodyMesh = new THREE.Mesh(gBody, mBody), mLiningMesh = new THREE.Mesh(gBody, mLining), mGlassMesh = new THREE.Mesh(gGlass, mGlass);
   mGlassMesh.renderOrder = 2;
-  body.add(mBodyMesh, mGlassMesh, new THREE.Mesh(gLamps, mLight));
-  if (inside) body.add(mLiningMesh, new THREE.Mesh(gGlass, mLining), new THREE.Mesh(inside.gSeats, mSeat), new THREE.Mesh(inside.gFloor, mFloor));
-  if (gTubs) body.add(new THREE.Mesh(gTubs, mBody));
+  shell.add(mBodyMesh, mGlassMesh, new THREE.Mesh(gLamps, mLight));
+  if (gClear) { const m = new THREE.Mesh(gClear, mGlass); m.renderOrder = 2; shell.add(m); }
+  if (inside) shell.add(mLiningMesh, new THREE.Mesh(gGlass, mLining), new THREE.Mesh(inside.gSeats, mSeat), new THREE.Mesh(inside.gFloor, mFloor));
+  if (gTubs) shell.add(new THREE.Mesh(gTubs, mBody));
 
   // ---- wheels: black tyre, light hub, dark cap, so they can spin on their own
   const disc = (r: number, h: number, hex: string, seg: number) => {
@@ -117,9 +141,9 @@ export function buildModelCar(cfg: ModelCfg): Car {
   const spots: [number, number][] = cfg.wheelPos ?? (cfg.wheelX ?? []).flatMap((x) => (cfg.wheelZ ?? []).map((z) => [x, z] as [number, number]));
   for (const [x, z] of spots) { const w = new THREE.Mesh(wGeo, mWheel); w.position.set(x, R, z); g.add(w); wheels.push(w); }
 
-  const v3 = (a: [number, number, number]) => new THREE.Vector3(a[0], a[1] + lift, a[2]);
+  const v3 = (a: [number, number, number]) => new THREE.Vector3(a[0] * sx, a[1] * sy + lift, a[2] * sz);
   return {
     g, body, wheels, R, L: cfg.L, W: cfg.W, lift, heads: cfg.heads.map(v3), tails: cfg.tails.map(v3),
-    dispose: () => { [gBody, gGlass, gLamps, wGeo, ...(inside ? [inside.gSeats, inside.gFloor] : []), ...(gTubs ? [gTubs] : [])].forEach((x) => x.dispose()); [mBody, mGlass, mLining, mLight, mSeat, mFloor, mWheel].forEach((m) => m.dispose()); },
+    dispose: () => { [gBody, gGlass, gLamps, wGeo, ...(gClear ? [gClear] : []), ...(inside ? [inside.gSeats, inside.gFloor] : []), ...(gTubs ? [gTubs] : [])].forEach((x) => x.dispose()); [mBody, mGlass, mLining, mLight, mSeat, mFloor, mWheel].forEach((m) => m.dispose()); },
   };
 }

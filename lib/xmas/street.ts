@@ -1543,7 +1543,7 @@ export function startStreet(mount: HTMLElement): () => void {
         step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
         render: () => renderer.render(sc, camera), renderWith: (c: THREE.Camera) => renderer.render(sc, c),
         setHour: (h: number) => { window.__xmasHour = h; curEnv = envNow(); applyEnv(curEnv); },
-        camera, crowd, vehs, vends, shopSpots, poles, stallBoxes, slots, WP, scene: sc, santa, medics, sleigh, amb, crack, at, codeInfo: () => ({ tS, offM, AT, AOFF, AS, SL, STOP, T_AMB, T_B, T_HIT, T_SIT, YL, Lp, FEET: FEET.toArray(), psiL, dir: dir.toArray(), nrm: nrm.toArray(), T: { T_BACK, T_ST0, T_L0, T_W0, T_W1, T_S0, T_S1, T_D0, T_D1, T_GO }, runs: [polyF.L, polyH.L, backF.L, backH.L] }),
+        camera, crowd, vehs, pool, vends, shopSpots, poles, stallBoxes, slots, WP, scene: sc, santa, medics, sleigh, amb, crack, at, codeInfo: () => ({ tS, offM, AT, AOFF, AS, SL, STOP, T_AMB, T_B, T_HIT, T_SIT, YL, Lp, FEET: FEET.toArray(), psiL, dir: dir.toArray(), nrm: nrm.toArray(), T: { T_BACK, T_ST0, T_L0, T_W0, T_W1, T_S0, T_S1, T_D0, T_D1, T_GO }, runs: [polyF.L, polyH.L, backF.L, backH.L] }),
         snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
       };
     } else {
