@@ -15,7 +15,7 @@ export function startCarol(kit: Kit): Scene | null {
   const base = Math.floor(Math.random() * WINTER.length), T_SING = 20 + Math.random() * 4;
   const books = songbookGeo(); ctx.own(books);
   const tex = [noteTexture(0), noteTexture(1)]; tex.forEach((t) => ctx.own(t));
-  interface Singer { a: Actor; spot: V2; track: Track; book: THREE.Mesh; seed: number; off: number }
+  interface Singer { a: Actor; spot: V2; track: Track; book: THREE.Mesh; seed: number; off: number; breath: number }
   const P: Singer[] = [];
   // they stand in a loose line across the camera's view (a ring would hide half of them behind the other half), all turned toward the street
   const F = S(tc - 6.1, oc + 6.7);
@@ -25,7 +25,7 @@ export function startCarol(kit: Kit): Scene | null {
     const a = new Actor(WINTER[(base + i * 3) % WINTER.length], ctx.groundAt); ctx.sc.add(a.w.root); ctx.folk.push(a);
     const book = new THREE.Mesh(books, propMat); book.scale.setScalar(1.15); ctx.sc.add(book); book.visible = false;
     const st = S(tc + 34 + i * 2.6, oc + dof + 0.3);
-    P.push({ a, spot, track: new Track(st[0], st[1], A + Math.PI), book, seed: Math.random() * 6, off: oc + dof });
+    P.push({ a, spot, track: new Track(st[0], st[1], A + Math.PI), book, seed: Math.random() * 6, off: oc + dof, breath: 0.5 + Math.random() * 0.8 });
   }
   const face = (p: Singer) => Math.atan2(F[0] - p.spot[0], F[1] - p.spot[1]) + (Math.random() - 0.5) * 0.3;
   // 1) everybody walks in
@@ -41,6 +41,7 @@ export function startCarol(kit: Kit): Scene | null {
       a.arms[1] = -0.12 * open - 0.2 * (1 - open); a.arms[3] = 0.12 * open + 0.2 * (1 - open);
       a.head[1] = (0.16 + 0.1 * beat) * open; a.head[0] = Math.sin(s * 0.7 + p.seed * 2) * 0.22 * open;
       a.lean = 0.03 * beat * open; a.crouch = 0.04 * (0.5 + 0.5 * Math.sin(s * 2 * Math.PI * 1.8 + p.seed)) * open;
+      a.roll = 0.075 * Math.sin(s * 2 * Math.PI * 0.45 + p.seed * 0.35) * open;      // the whole line sways with the song, a beat apart
     });
     tr.stand(1.4, f, (u, s, a) => {                                  // a bow
       const k = Math.sin(Math.PI * sstep(0, 1.4, s));
@@ -74,6 +75,10 @@ export function startCarol(kit: Kit): Scene | null {
       for (const p of P) {
         const vis = p.a.visible && p.a.eased.arms[0] < -0.5 && p.a.walkAmt < 0.3;
         p.book.visible = vis; if (vis) { p.a.front(1.05, 2.45, 0, p.book.position); p.book.rotation.set(-0.4, p.a.heading + Math.PI, 0); }
+      }
+      for (const p of P) if (p.book.visible && s > p.breath) {   // their breath hangs in the cold air as they sing
+        p.a.front(0.95, 5.2, 0, tmp); const f = p.a.heading; kit.puffs.emit(tmp, Math.sin(f) * 1.3, 0.7, Math.cos(f) * 1.3, 0.5, 1.3, 0xffffff, 2.4, 0.5);
+        p.breath = s + 0.9 + Math.random() * 0.6;
       }
       if (s > nextNote) {
         const k = P.filter((p) => p.book.visible);

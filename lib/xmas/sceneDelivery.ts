@@ -103,7 +103,7 @@ export function startDelivery(ctx: SceneCtx, opt: { house?: number } = {}): Scen
   mk.knock0 = C.end;
   C.stand(1.7, H_HOUSE, (u, s, a) => {
     const raise = sstep(0, 0.3, s) * (1 - sstep(1.45, 1.7, s)), hit = Math.max(0, Math.sin(s * 11)) * (s > 0.3 && s < 1.5 ? 1 : 0);
-    a.arms[0] = lerp(0, -1.3 - 0.1 * hit, raise); a.arms[1] = lerp(-0.32, -0.04, raise); a.lean = 0.07 * raise; a.head[1] = 0.05 * raise; a.armRate = 16;
+    a.arms[0] = lerp(0, -1.3 - 0.1 * hit, raise); a.arms[1] = lerp(-0.32, -0.04, raise); a.lean = 0.07 * raise; a.head[1] = 0.05 * raise; a.armRate = 16; a.zeta = 0.55;
   });
   mk.knock1 = C.end;
   // the door opens: he waits a moment, steps back and waves, and goes
@@ -112,7 +112,7 @@ export function startDelivery(ctx: SceneCtx, opt: { house?: number } = {}): Scen
   mk.wave0 = C.end;
   C.stand(1.6, H_HOUSE, (u, s, a) => {
     const k = sstep(0, 0.35, s) * (1 - sstep(1.3, 1.6, s));
-    a.arms[0] = lerp(0, -0.35, k); a.arms[1] = lerp(-0.32, -2.6 - Math.sin(s * 8) * 0.28, k); a.head[0] = 0.12 * k; a.armRate = 14;
+    a.arms[0] = lerp(0, -0.35, k); a.arms[1] = lerp(-0.32, -2.6 - Math.sin(s * 8) * 0.28, k); a.head[0] = 0.12 * k; a.armRate = 14; a.zeta = 0.6;
   });
   const back: V2[] = hi === 1 ? [L(0.4, 17.5), S(tDoor + 2.5, 22.5), S(tDoor + 8, 24.6), S(bedT - 2, 25.6), S(cabT + 2.4, cabOff + 0.4)] : [L(0.4, 17.5), S(cabT + 4, 25.6), S(cabT + 2.0, cabOff + 0.4)];
   C.walk([...back, S(cabT, cabOff)], { speed: 5.4 });
@@ -139,7 +139,10 @@ export function startDelivery(ctx: SceneCtx, opt: { house?: number } = {}): Scen
   const tClose0 = mk.pick1 + 0.5;
 
   // ---- the parcel
-  const bedPos = new THREE.Vector3(), restPos = new THREE.Vector3(), tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  const bedPos = new THREE.Vector3(), restPos = new THREE.Vector3(), tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpH = new THREE.Vector3();
+  /** the middle between both of somebody's hands, with the parcel's foot a little below it: the parcel is held there, so it goes wherever the arms go */
+  const mid = (a: Actor, out: THREE.Vector3) => { a.hand(0, out); a.hand(1, tmpH); return out.add(tmpH).multiplyScalar(0.5).setY(out.y - 0.4); };
+  const turnTo = (a: number, b: number, k: number) => a + wrapA(b - a) * k;
   const bedWorld = () => { const p = ctx.at(bedT, bedOff); return bedPos.set(p.x, car.g.position.y + (car.body.position.y) + BED.floor, p.z); };
   { const p = L(REST.lx, REST.zl); restPos.set(p[0], restY, p[1]); }
   const parcelAt = (s: number) => {
@@ -147,20 +150,19 @@ export function startDelivery(ctx: SceneCtx, opt: { house?: number } = {}): Scen
     if (s < mk.reach0 + 0.75) { bedWorld(); o.copy(bedPos); g.rotation.y = H_STREET; return; }
     if (s < mk.lift1 + 0.3) {                                           // up and out over the wall: straight up first, then in towards him
       const u = (s - (mk.reach0 + 0.75)) / (mk.lift1 + 0.3 - mk.reach0 - 0.75), a = sstep(0, 0.55, u), b = sstep(0.45, 1, u);
-      bedWorld(); courier.front(1.6, 3.4, 0, tmpB);
+      bedWorld(); mid(courier, tmpB);
       o.set(lerp(bedPos.x, tmpB.x, b), lerp(bedPos.y, tmpB.y, a), lerp(bedPos.z, tmpB.z, b)); g.rotation.y = H_STREET; return;
     }
-    if (s < mk.set1 - 0.0) {                                            // carried, lowered from over his head to the chest once he is clear of the truck
-      const w = sstep(mk.lift1 + 0.5, mk.lift1 + 1.6, s), a = s - mk.arrive;
-      if (a < 0) { courier.front(lerp(1.6, 1.2, w), lerp(3.4, 1.5, w), 0, o); g.rotation.y = courier.heading; return; }
-      const k = sstep(0.0, 0.55, a) , d = sstep(0.55, 1.2, a);          // being lowered to the stoop
-      courier.front(lerp(1.2, SET.zl - REST.zl, k), lerp(1.5, 0.2, k), 0, o);
-      o.lerp(tmpA.copy(restPos), d); g.rotation.y = courier.heading; return;
+    if (s < mk.set1 - 0.0) {                                            // carried in his arms, and lowered to the stoop when he gets there
+      const a = s - mk.arrive;
+      if (a < 0) { mid(courier, o); g.rotation.y = courier.heading; return; }
+      const d = sstep(0.55, 1.2, a);
+      mid(courier, o); o.lerp(restPos, d); g.rotation.y = turnTo(courier.heading, H_STREET + 0.25, d); return;
     }
     if (s < mk.pick0 + 0.4) { o.copy(restPos); g.rotation.y = H_STREET + 0.25; return; }
     // the resident picks it up, then carries it in
     const k = sstep(mk.pick0 + 0.4, mk.pick0 + 1.3, s);
-    resident.front(lerp(1.55, 1.2, k), lerp(0.2, 1.5, k), 0, tmpA); o.set(lerp(restPos.x, tmpA.x, k), lerp(restPos.y, tmpA.y, k), lerp(restPos.z, tmpA.z, k)); g.rotation.y = lerp(H_STREET + 0.25, resident.heading, k);
+    mid(resident, tmpA); o.lerpVectors(restPos, tmpA, k); g.rotation.y = turnTo(H_STREET + 0.25, resident.heading, k);
   };
 
   let parked = false, sP = 0, done = false, left = false, over = false;

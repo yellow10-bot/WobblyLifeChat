@@ -311,7 +311,7 @@ export class Wobbly3D {
     this.body.rotation.y = -0.1 * amt * Math.sin(ph);         // the hips lead with the leg that is coming forward ...
     this.body.rotation.z = 0.045 * amt * Math.cos(ph);        // ... and sway over the foot that is down
     this.twistT = 0.15 * amt * Math.sin(ph);                  // ... while the shoulders turn the other way
-    if (arms > 0) { this.arms[0].rotation.x += -0.5 * amt * Math.sin(ph) * arms; this.arms[1].rotation.x += 0.5 * amt * Math.sin(ph) * arms; }
+    if (arms > 0) { this.arms[0].rotation.x += -0.62 * amt * Math.sin(ph) * arms; this.arms[1].rotation.x += 0.62 * amt * Math.sin(ph) * arms; }
     this.gait = true;
   }
 

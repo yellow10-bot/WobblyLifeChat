@@ -9,6 +9,8 @@ export interface Vehicle {
   m: Car; t: number; v: number; vPrev: number; dirn: 1 | -1; lane: number; vMax: number; ph: number;
   park?: { t: number; state: "go" | "parked" | "leave" };
   once?: boolean; dead?: boolean;
+  /** how the engine is pulling (u/s^2, smoothed so there is no jerk) and how the body is pitching on its springs (angle and its speed) */
+  acc?: number; pitch?: number; pitchV?: number;
 }
 
 export interface SceneCtx {

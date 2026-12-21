@@ -1,21 +1,18 @@
 // Scripted Wobblys for the street's little scenes (a delivery, a snowball fight, carol singers ...).
-// An Actor is one Wobbly3D with the same walk cycle and posing the strolling crowd uses; a Track is its script: walk here, stand there, do this for a few seconds.
-// A track is a pure function of the scene clock, so a scene can be jumped to any moment, and every pose is eased so nothing snaps from one thing to the next.
+// An Actor is one Wobbly3D that moves exactly like the strolling crowd (see motion.ts: sprung poses, a turn that starts with the head, leaning starts and stops); a Track is its script:
+// walk here, stand there, do this for a few seconds. A track is a pure function of the scene clock, so a scene can be jumped to any moment, and every pose is sprung so nothing snaps from one thing to the next.
 import * as THREE from "three";
 import { Wobbly3D, type Outfit } from "./wobbly3d";
+import { FigureMotion, wrapA, sstep, type Arms, type V2 } from "./motion";
 
+export { wrapA, sstep };
+export type { Arms, V2 };
 /** every Wobbly on the street is this size (the crowd's WSC) */
 export const ACTOR_SCALE = 0.5;
 /** the stroll the crowd walks at, in street units per second; a walk's speed is measured against it for the size of the stride */
 export const STROLL = 5.6;
-export type V2 = [number, number];
-export const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
-const TWO_PI = Math.PI * 2;
-export const sstep = (a: number, b: number, x: number) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+const clamp = THREE.MathUtils.clamp;
 
-/** arm targets: [right arm forward, right arm sideways, left arm forward, left arm sideways]. A negative forward angle swings the hand forward and up; his right arm is arms[0] */
-export type Arms = [number, number, number, number];
 export const ARMS = {
   hang: [0, -0.32, 0, 0.32] as Arms,
   carry: [-1.08, -0.06, -1.08, 0.06] as Arms,      // both arms forward, hands at the sides of a box held in front of the chest
@@ -27,64 +24,58 @@ export type PoseFn = (u: number, s: number, a: Actor) => void;
 
 export class Actor {
   readonly w: Wobbly3D;
-  x = 0; z = 0; y = 0; heading = 0; wantHeading = 0; speed = 0; phase = Math.random() * TWO_PI;
-  walkAmt = 0;
-  // what the current pose asks for (a segment's pose function sets these every frame; they are eased into `cur`)
-  arms: Arms = [...ARMS.hang]; head: V2 = [0, 0]; lean = 0; crouch = 0; twist = 0; swing = 1; armRate = 11; turnRate = 6;
-  /** the pose as it really is this frame (the targets above, eased) */
-  readonly eased = { arms: [...ARMS.hang] as Arms, head: [0, 0] as V2, lean: 0, crouch: 0, twist: 0, swing: 1 };
-  private seed = Math.random() * 10;
+  readonly m: FigureMotion;
+  x = 0; z = 0; y = 0; heading = 0; wantHeading = 0; speed = 0; turnRate = 6;
+  /** how far he has jumped off the ground (street units): a startled hop, a cheer */
+  hop = 0;
   constructor(outfit: Outfit, public ground: Ground) {
     this.w = new Wobbly3D(outfit); this.w.root.scale.setScalar(ACTOR_SCALE); this.w.root.visible = false;
+    this.m = new FigureMotion(this.w);
   }
+  // what the current pose asks for (a segment's pose function sets these every frame; they are sprung into the pose he really takes)
+  get arms(): Arms { return this.m.arms; } set arms(v: Arms) { for (let i = 0; i < 4; i++) this.m.arms[i] = v[i]; }
+  get head(): V2 { return this.m.head; } set head(v: V2) { this.m.head[0] = v[0]; this.m.head[1] = v[1]; }
+  get lean() { return this.m.lean; } set lean(v: number) { this.m.lean = v; }
+  get crouch() { return this.m.crouch; } set crouch(v: number) { this.m.crouch = v; }
+  get twist() { return this.m.twist; } set twist(v: number) { this.m.twist = v; }
+  get swing() { return this.m.swing; } set swing(v: number) { this.m.swing = v; }
+  /** a lunge: one foot forward and one back (positive: his right foot forward), 0..1 deep */
+  get lunge() { return this.m.lunge; } set lunge(v: number) { this.m.lunge = v; }
+  /** the pelvis tipped sideways (radians) */
+  get roll() { return this.m.roll; } set roll(v: number) { this.m.roll = v; }
+  get armRate() { return this.m.armRate; } set armRate(v: number) { this.m.armRate = v; }
+  /** 1 stops the arms dead on target, about 0.55 lets them overshoot a little (a throw, a knock) */
+  get zeta() { return this.m.zeta; } set zeta(v: number) { this.m.zeta = v; }
+  /** the pose as it really is this frame (the targets above, sprung) */
+  get eased() { return this.m.cu; }
+  get phase() { return this.m.phase; }
+  get walkAmt() { return this.m.walkAmt; }
   get visible() { return this.w.root.visible; }
   set visible(v: boolean) { this.w.root.visible = v; }
   /** put him down somewhere, facing somewhere, with no pose history */
   place(x: number, z: number, heading: number) {
-    this.x = x; this.z = z; this.heading = this.wantHeading = heading; this.y = this.ground(x, z); this.speed = 0; this.walkAmt = 0; this.w.resetLimit();
+    this.x = x; this.z = z; this.heading = this.wantHeading = heading; this.y = this.ground(x, z); this.speed = 0; this.m.settle(); this.w.resetLimit();
   }
   /** back to a plain standing pose (the track calls this before every segment's pose function) */
-  rest() { this.arms[0] = 0; this.arms[1] = -0.32; this.arms[2] = 0; this.arms[3] = 0.32; this.head[0] = 0; this.head[1] = 0; this.lean = 0; this.crouch = 0; this.twist = 0; this.swing = 1; this.armRate = 11; this.turnRate = 6; }
+  rest() { this.m.rest(); this.turnRate = 6; this.hop = 0; }
   /** where the front of his chest is, a little way in front of him: `fwd` ahead, `up` high (street units). Used to hold a box against him. */
   front(fwd: number, up: number, side = 0, out = new THREE.Vector3()) {
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     return out.set(this.x + s * fwd + c * side, this.y + up, this.z + c * fwd - s * side);
   }
-  /** one frame: ease the pose, run the walk cycle, then bend the elbows and knees to suit */
+  /** one frame: turn, spring the pose, run the walk cycle, then bend the elbows and knees to suit */
   update(dt: number, t: number) {
     dt = clamp(dt, 0.0005, 0.1);
-    const w = this.w, cu = this.eased, ke = 1 - Math.exp(-dt * this.armRate), kl = 1 - Math.exp(-dt * 8);
-    for (let i = 0; i < 4; i++) cu.arms[i] += (this.arms[i] - cu.arms[i]) * ke;
-    cu.head[0] += (this.head[0] - cu.head[0]) * kl; cu.head[1] += (this.head[1] - cu.head[1]) * kl;
-    cu.lean += (this.lean - cu.lean) * kl; cu.crouch += (this.crouch - cu.crouch) * kl; cu.twist += (this.twist - cu.twist) * kl; cu.swing += (this.swing - cu.swing) * (1 - Math.exp(-dt * 9));
-    // heading eases round, never snaps
-    this.heading += clamp(wrapA(this.wantHeading - this.heading) * Math.min(1, dt * this.turnRate), -6 * dt, 6 * dt);
-    this.phase += this.speed * dt * 1.5;
-    this.walkAmt += (Math.min(1, this.speed / STROLL) - this.walkAmt) * (1 - Math.exp(-dt * 9));
-    const breath = Math.sin(t * 1.6 + this.seed) * 0.5 + 0.5, wa = this.walkAmt;
-    w.stand(t + this.seed, -0.32);
-    w.arms[0].rotation.set(cu.arms[0], 0, cu.arms[1]); w.arms[1].rotation.set(cu.arms[2], 0, cu.arms[3]);
-    w.head.rotation.y = cu.head[0]; w.head.rotation.x = cu.head[1];
-    w.body.position.y = 3.3 + breath * 0.1 * (1 - wa);
-    w.body.rotation.x = 0.04 * wa + this.speed * 0.006 + cu.lean;
-    w.walk(this.phase, wa, cu.swing);
-    w.body.rotation.y += cu.twist;
-    w.head.rotation.y -= w.body.rotation.y * 0.8;
-    if (cu.crouch > 0.002) this.squat(cu.crouch);
-    w.finish(dt);
+    const m = this.m;
+    this.heading = m.turn(dt, this.heading, this.wantHeading, this.turnRate);   // the heading eases round with a smooth turning speed, never snaps
+    m.update(dt, t, { speed: this.speed, norm: STROLL, yawErr: wrapA(this.wantHeading - this.heading), yawVel: m.yawVel, baseY: 3.3 });
     this.y += (this.ground(this.x, this.z) - this.y) * Math.min(1, dt * 16);
-    w.root.position.set(this.x, this.y, this.z); w.root.rotation.y = this.heading;
+    this.w.root.position.set(this.x, this.y + this.hop, this.z); this.w.root.rotation.y = this.heading;
   }
-  /** knees bent and hips lowered so the soles stay on the ground (the same sums walk() does for a stride) */
-  private squat(c: number) {
-    const w = this.w;
-    for (let i = 0; i < 2; i++) {
-      const phi = lerp(w.legs[i].rotation.x, -0.98, c), kap = lerp(w.shins[i].rotation.x, 1.7, c), a2 = phi + kap, rel = clamp(-(a2) * 0.9, -0.45, 0.55);
-      w.legs[i].rotation.x = phi; w.shins[i].rotation.x = kap; w.feet[i].rotation.x = rel;
-    }
-    const phi = -0.98, kap = 1.7, a2 = phi + kap, rel = clamp(-a2 * 0.9, -0.45, 0.55), a3 = a2 + rel, ay = -1.5 * Math.cos(phi) - 1.05 * Math.cos(a2);
-    let low = 0; for (const [py, pz] of [[-0.5, 1.45], [-0.5, -0.65]]) low = Math.min(low, ay + py * Math.cos(a3) - pz * Math.sin(a3));
-    w.hips.position.y = lerp(w.hips.position.y, -low - 3.05, c);
+  /** where his hand is in the world (the middle of the mitten), as of the last time his pose was set */
+  hand(i: 0 | 1, out = new THREE.Vector3()) {
+    this.w.root.updateMatrixWorld(true);
+    return this.w.hands[i].localToWorld(out.set(0, -0.6, 0.15));
   }
 }
 

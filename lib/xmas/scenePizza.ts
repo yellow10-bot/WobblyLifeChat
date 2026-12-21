@@ -79,7 +79,7 @@ export function startPizza(ctx: Kit, opt: { house?: number } = {}): Scene | null
     const hold = sstep(0.0, 0.4, s) * (1 - sstep(1.45, 1.7, s));
     const raise = sstep(0.25, 0.55, s) * (1 - sstep(1.45, 1.7, s)), hit = Math.max(0, Math.sin((s - 0.3) * 11)) * (s > 0.3 && s < 1.5 ? 1 : 0);
     holdBoth(a, 1 - hold); a.arms[2] = lerp(a.arms[2], -1.2, hold); a.arms[3] = lerp(a.arms[3], -0.22, hold);
-    a.arms[0] = lerp(a.arms[0], -1.3 - 0.1 * hit, raise); a.arms[1] = lerp(a.arms[1], -0.04, raise); a.lean = lerp(-0.07 * (1 - hold), 0.07, raise); a.armRate = 16;
+    a.arms[0] = lerp(a.arms[0], -1.3 - 0.1 * hit, raise); a.arms[1] = lerp(a.arms[1], -0.04, raise); a.lean = lerp(-0.07 * (1 - hold), 0.07, raise); a.armRate = 16; a.zeta = 0.55;
   });
   mk.knock1 = C.end;
 
@@ -105,7 +105,7 @@ export function startPizza(ctx: Kit, opt: { house?: number } = {}): Scene | null
   const T_WAVE = 1.7;
   C.stand(T_WAVE, H_HOUSE, (u, s, a) => {                                                                        // "enjoy!": a wave and a little nod
     const k = sstep(0, 0.35, s) * (1 - sstep(1.4, 1.7, s));
-    a.arms[0] = lerp(0, -0.35, k); a.arms[1] = lerp(-0.32, -2.6 - Math.sin(s * 8) * 0.28, k); a.head[0] = 0.1 * k; a.head[1] = 0.12 * Math.sin(s * 2.4) * k; a.armRate = 14;
+    a.arms[0] = lerp(0, -0.35, k); a.arms[1] = lerp(-0.32, -2.6 - Math.sin(s * 8) * 0.28, k); a.head[0] = 0.1 * k; a.head[1] = 0.12 * Math.sin(s * 2.4) * k; a.armRate = 14; a.zeta = 0.6;
   });
   mk.wave1 = C.end;
   const back: V2[] = hi === 1 ? [L(0.4, 17.5), S(tDoor + 2.5, 22.5), S(tDoor + 8, 24.6), S(cabT + 1.5, 26.6), S(cabT + 0.2, cabOff + 0.4)] : [L(0.4, 17.5), S(cabT + 3.5, 25.8), S(cabT + 1.0, cabOff + 0.4)];
@@ -133,7 +133,7 @@ export function startPizza(ctx: Kit, opt: { house?: number } = {}): Scene | null
   const T_THANKS = 0.9;
   R.stand(T_THANKS, faceC, (u, s, a) => {                                                                        // "thank you!" with a wave
     holdBoth(a); const k = sstep(0, 0.3, s) * (1 - sstep(0.65, 0.9, s));
-    a.arms[0] = lerp(-1.08, -0.35, k); a.arms[1] = lerp(-0.06, -2.5 - Math.sin(s * 9) * 0.25, k); a.head[0] = 0.1 * k;
+    a.arms[0] = lerp(-1.08, -0.35, k); a.arms[1] = lerp(-0.06, -2.5 - Math.sin(s * 9) * 0.25, k); a.head[0] = 0.1 * k; a.zeta = 0.6;
   });
   mk.in0 = R.end;
   R.walk([L(0.2, 8.6), L(-0.2, 6.4)], { speed: 3.4, carry: true });
@@ -141,20 +141,22 @@ export function startPizza(ctx: Kit, opt: { house?: number } = {}): Scene | null
   const tClose0 = mk.in0 + 0.8;
 
   // ---- the pizza boxes: in the van, then in his arms, on his left arm at the door, passed across, in hers, and gone indoors with her
-  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpH = new THREE.Vector3();
+  /** the middle between both of somebody's hands: the boxes sit there, so they go wherever the arms go */
+  const mid = (a: Actor, out: THREE.Vector3, up = 0.12) => { a.hand(0, out); a.hand(1, tmpH); return out.add(tmpH).multiplyScalar(0.5).setY(out.y + up); };
   const stackAt = (s: number) => {
     const o = stack.position;
     if (s < mk.grab - 0.75) { stack.visible = false; return; }
     stack.visible = true;
-    if (s < mk.grab) { const k = sstep(mk.grab - 0.75, mk.grab, s); courier.front(lerp(2.0, 1.3, k), lerp(1.2, 1.72, k), 0, o); stack.rotation.y = courier.heading; return; }   // lifted out of the van
+    if (s < mk.grab) { const k = sstep(mk.grab - 0.75, mk.grab, s); courier.front(2.0, 1.2, 0, tmpA); mid(courier, tmpB); o.lerpVectors(tmpA, tmpB, k); stack.rotation.y = courier.heading; return; }   // lifted out of the van into his hands
     if (s < mk.give0 + 1.2) {
       const hold = sstep(mk.knock0, mk.knock0 + 0.4, s) * (1 - sstep(mk.knock1 - 0.25, mk.knock1 + 0.15, s));                // on his left forearm while he knocks
-      const out = sstep(mk.give0, mk.give0 + 0.5, s);                                                                          // arms out
-      courier.front(lerp(1.3, 1.0, hold) + 0.42 * out, lerp(1.72, 1.85, hold) + 0.12 * out, 0.62 * hold, tmpA);
+      mid(courier, tmpA);
+      if (hold > 0) { courier.hand(1, tmpB); courier.front(0.12, 0, 0.0, tmpH); tmpB.y += 0.3; tmpB.x += (tmpH.x - courier.x); tmpB.z += (tmpH.z - courier.z); tmpA.lerp(tmpB, hold); }
       const x = sstep(mk.give0 + 0.45, mk.give0 + 1.1, s);                                                                      // across to her
-      resident.front(1.2, 1.7, 0, tmpB); o.lerpVectors(tmpA, tmpB, x); stack.rotation.y = courier.heading + wrapA(resident.heading - courier.heading) * x; return;
+      mid(resident, tmpB); o.lerpVectors(tmpA, tmpB, x); stack.rotation.y = courier.heading + wrapA(resident.heading - courier.heading) * x; return;
     }
-    if (s < tHide - 0.2) { const k = sstep(mk.sniff0, mk.sniff0 + 0.35, s) * (1 - sstep(mk.thanks0 - 0.4, mk.thanks0, s)); resident.front(1.2, 1.7 + 0.14 * k, 0, o); stack.rotation.y = resident.heading; return; }   // lifted a little for the sniff
+    if (s < tHide - 0.2) { mid(resident, o, 0.12); stack.rotation.y = resident.heading; return; }                               // in her arms (lifted a little for the sniff, because her arms are)
     stack.visible = false;
   };
 

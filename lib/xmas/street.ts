@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Wobbly3D, WINTER, SANTA } from "./wobbly3d";
+import { FigureMotion } from "./motion";
 import { codeSeason } from "./secret";
 import { buildAmbulance } from "./ambulance";
 import { buildCar, CAR_KINDS, CAR_COLOURS, type Car } from "./cars";
@@ -168,12 +169,12 @@ const WSC = 0.5;                                  // size of every Wobbly on the
 interface RP { x: number; z: number; wait?: boolean; browse?: number; face?: number; uncross?: boolean; spot?: number; nav?: boolean }
 class Walker {
   w: Wobbly3D; x = 0; z = 0; heading = 0; wantHeading = 0; mode: Mode = "idle"; slot = 0; target = 0;
-  clock = 0; until = 0; phase = 0; speed = 0; wave = 0; look = 0; lookT = 0; lookNext = 0; gest = 0; gestNext = 0; mates = 0; trips = 0; lookDir = 1; seed: number;
+  clock = 0; until = 0; speed = 0; wave = 0; look = 0; lookT = 0; lookNext = 0; gest = 0; gestNext = 0; mates = 0; trips = 0; lookDir = 1; seed: number;
   route: RP[] = []; cross = false; waitT = 0; clearT = 0; browseT = 0; browseFace = 0; browsing = -1; curSpot = -1; retSlot = -1; commuter = false; regular = false;
   progP: RP | null = null; progBest = 0; progT = 0; progTry = 0;
-  ap: number[] | null = null; armSw = 1;     // the arm pose that is eased towards its target (so a gesture or a stop never snaps), and how much of the walking arm swing is on
+  m: FigureMotion; pYaw = NaN; yawV = 0; watch = 0;      // how he moves: the poses are sprung towards their targets (so a gesture or a stop never snaps), a turn starts with the head, and so on (see motion.ts)
   pace = 0.86 + Math.random() * 0.28;       // everybody strolls at their own speed
-  constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(WSC); this.phase = Math.random() * 6.28; }
+  constructor(public i: number, outfit = WINTER[i % WINTER.length]) { this.w = new Wobbly3D(outfit); this.seed = i * 1.7 + 0.3; this.w.root.scale.setScalar(WSC); this.m = new FigureMotion(this.w, this.seed); }
 }
 
 const GROUPS = [42, 84, 126, 168, 210];           // centres along the street, each midway between two lamp posts
@@ -730,7 +731,12 @@ export function startStreet(mount: HTMLElement): () => void {
           if (c.park.state === "go") target = Math.min(target, rem < 0.1 ? 0 : Math.sqrt(2 * 4.2 * Math.max(0, rem - 0.15)));
           else if (c.park.state === "parked") target = 0;
         }
-        c.v += Math.max((codeHalt.on ? -40 : -18) * dt, Math.min(6 * dt, target - c.v)); if (c.v < 0.05 && target === 0) c.v = 0;
+        if (codeHalt.on) { c.v += Math.max(-40 * dt, Math.min(6 * dt, target - c.v)); c.acc = 0; }
+        else {   // the pedals come on gradually: the pull (or the braking) builds up and eases off again, so nothing starts or stops with a jerk
+          const want = Math.max(-18, Math.min(5.5, (target - c.v) * 3)), a0 = c.acc ?? 0, jerk = want < a0 ? 45 : 12;
+          c.acc = a0 + Math.max(-jerk * dt, Math.min(jerk * dt, want - a0)); c.v = Math.max(0, c.v + c.acc * dt);
+        }
+        if (c.v < 0.05 && target === 0) { c.v = 0; c.acc = 0; }
         c.t += c.dirn * c.v * dt;
         if (c.park?.state === "go" && (c.park.t - c.t) * c.dirn < 0.3 && c.v < 1.2) { c.t = c.park.t; c.v = 0; c.park.state = "parked"; }
         if (c.once && ((c.dirn > 0 && c.t > T_MAX + 30) || (c.dirn < 0 && c.t < T_MIN))) { c.dead = true; continue; }   // a one-off vehicle is taken off the road at the far end
@@ -738,7 +744,13 @@ export function startStreet(mount: HTMLElement): () => void {
         const p = at(c.t, c.lane), g = c.m.g; g.position.set(p.x, 0.06, p.z); g.rotation.y = carYaw + (c.dirn < 0 ? Math.PI : 0);
         for (const w of c.m.wheels) w.rotation.z -= (c.v * dt) / c.m.R;
         const acc = dt > 0 ? (c.v - c.vPrev) / dt : 0; c.vPrev = c.v;
-        const b = c.m.body; b.rotation.z += (Math.max(-0.05, Math.min(0.03, acc * 0.0035)) - b.rotation.z) * Math.min(1, dt * 6); b.position.y = (c.m.lift ?? 0) + Math.sin(time * 11 + c.ph) * 0.03 * Math.min(1, c.v / 10);
+        const b = c.m.body;
+        {   // the body rides on springs: it dips its nose when the brakes bite, squats when the engine pulls, and rocks a little before it settles
+          const tgt = Math.max(-0.06, Math.min(0.04, acc * 0.005)), n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n; let pz = c.pitch ?? 0, pv = c.pitchV ?? 0;
+          for (let i = 0; i < n; i++) { pv += (100 * (tgt - pz) - 2 * 0.42 * 10 * pv) * h; pz += pv * h; }
+          c.pitch = pz; c.pitchV = pv; b.rotation.z = pz;
+          b.position.y = (c.m.lift ?? 0) + Math.sin(time * 11 + c.ph) * 0.03 * Math.min(1, c.v / 10);
+        }
         const braking = acc < -2 ? 0.45 : 0;
         const fx = carFx.get(c.m)!; for (const h of fx.heads) (h.material as THREE.SpriteMaterial).opacity = nk * 0.95; for (const tl of fx.tails) (tl.material as THREE.SpriteMaterial).opacity = 0.22 + nk * 0.45 + braking;
         (fx.pool.material as THREE.MeshBasicMaterial).opacity = nk * 0.5;
@@ -890,7 +902,7 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       const top = WALK * k.pace, sp = (stopHere ? Math.min(top, d * 1.4 + 0.6) : top) * Math.max(0.2, 1 - Math.abs(wrap(k.wantHeading - k.heading)) / 1.4);   // slows down for a sharp turn
       k.speed += (sp - k.speed) * Math.min(1, dt * 1.7);
-      k.x += ux * k.speed * dt; k.z += uz * k.speed * dt; k.phase += k.speed * dt * 1.5;
+      k.x += ux * k.speed * dt; k.z += uz * k.speed * dt;
     };
 
     crowd.filter((k) => k.regular).forEach((k, n) => {       // regulars start out already at a stall
@@ -968,7 +980,6 @@ export function startStreet(mount: HTMLElement): () => void {
           const sp = Math.min(WALK * k.pace, d * 1.4 + 0.5) * Math.max(0.2, 1 - Math.abs(wrap(k.wantHeading - k.heading)) / 1.4);
           k.speed += (sp - k.speed) * Math.min(1, dt * 1.7);
           k.x += ux * k.speed * dt; k.z += uz * k.speed * dt;
-          k.phase += k.speed * dt * 1.5;
         }
       } else {
         k.speed += (0 - k.speed) * Math.min(1, dt * 3);
@@ -985,7 +996,6 @@ export function startStreet(mount: HTMLElement): () => void {
         k.mates = mates;
       }
       // ---- pose
-      const walkAmt = Math.min(1, k.speed / WALK), breath = Math.sin(t * 1.6 + k.seed) * 0.5 + 0.5;
       const armBase = -0.32;   // arms hang angled out from the shoulders
       let hy = 0, hx = 0, a0x = 0, a0z = armBase, a1x = 0, a1z = -armBase;       // arms hang still at the sides while walking
       if (k.mode === "idle") {
@@ -998,24 +1008,25 @@ export function startStreet(mount: HTMLElement): () => void {
         const up = Math.min(1, k.wave * 6, (1 - k.wave) * 6);
         a1x = 0; a1z = -armBase + (2.7 + Math.sin(t * 7) * 0.25) * up + armBase * up;
       }
+      {   // somebody standing about notices what is going on nearby (a delivery, a snowball fight, the singers) and turns his head to watch for a while
+        let best: Actor | null = null, bd = 900;
+        if (k.mode === "idle") for (const a of folk) { if (!a.visible) continue; const dx = a.x - k.x, dz = a.z - k.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = a; } }
+        const on = best && Math.sin(t * 0.35 + k.seed * 1.9) > -0.35 ? 1 : 0; k.watch += (on - k.watch) * Math.min(1, dt * 2.5);
+        if (best && k.watch > 0.01) { const want = Math.max(-1.25, Math.min(1.25, wrap(Math.atan2(best.x - k.x, best.z - k.z) - k.heading))); hy += (want - hy) * k.watch; hx += (0.06 - hx) * k.watch; }
+      }
       if (k.mode === "wait") { hy = Math.sin(t * 1.5 + k.seed) * 0.9; hx = 0.03; }      // looks both ways before crossing
       if (k.mode === "browse") {                                                         // studies the stall, reaches for something now and then
         const rch = Math.max(0, Math.sin(t * 0.6 + k.seed * 2)); hx = 0.22 + Math.sin(t * 1.1 + k.seed) * 0.06; hy = Math.sin(t * 0.55 + k.seed * 3) * 0.5;
         a1x = -1.15 * rch; a1z = -armBase - 0.25 * rch; if (rch > 0.3) hx = 0.32;
       }
-      // the arms ease towards whatever they are asked to do (a stop, a wave, a reach for something on the stall), so nothing snaps from one pose to the next
-      const ke = 1 - Math.exp(-dt * 11);
-      if (!k.ap) k.ap = [a0x, a0z, a1x, a1z];
-      k.ap[0] += (a0x - k.ap[0]) * ke; k.ap[1] += (a0z - k.ap[1]) * ke; k.ap[2] += (a1x - k.ap[2]) * ke; k.ap[3] += (a1z - k.ap[3]) * ke;
-      k.armSw += ((1 - Math.min(1, k.wave * 6 + k.gest + (k.mode === "browse" ? 1 : 0))) - k.armSw) * (1 - Math.exp(-dt * 9));
-      w.stand(t + k.seed, armBase);                       // limbs set just below
-      w.arms[0].rotation.set(k.ap[0], 0, k.ap[1]); w.arms[1].rotation.set(k.ap[2], 0, k.ap[3]);
-      w.head.rotation.y = hy; w.head.rotation.x = hx;
-      w.body.position.y = baseBodyY + breath * 0.1 * (1 - walkAmt);
-      w.body.rotation.x = 0.04 * walkAmt + k.speed * 0.006;
-      w.walk(k.phase, walkAmt, k.armSw);   // thighs, knees, ankles, hips and the swing of the arms; sways and twists the hips as he goes
-      w.head.rotation.y -= w.body.rotation.y * 0.8;      // the head stays calmer than the hips and shoulders
-      w.finish(dt);                                       // elbows, wrists and the bend of the back follow
+      // what he is asked to do (a stop, a wave, a reach for something on the stall) goes to his motion, which springs the pose towards it so nothing snaps from one pose to the next,
+      // turns head first and lets the feet step round, leans into starts, stops and corners, and shifts his weight while he stands
+      const m = k.m;
+      m.rest(); m.arms[0] = a0x; m.arms[1] = a0z; m.arms[2] = a1x; m.arms[3] = a1z; m.head[0] = hy; m.head[1] = hx;
+      m.swing = 1 - Math.min(1, k.wave * 6 + k.gest + (k.mode === "browse" ? 1 : 0));
+      if (Number.isNaN(k.pYaw)) k.pYaw = k.heading;
+      k.yawV += (wrap(k.heading - k.pYaw) / Math.max(dt, 1e-4) - k.yawV) * (1 - Math.exp(-dt * 14)); k.pYaw = k.heading;
+      m.update(dt, t, { speed: k.speed, norm: WALK, yawErr: wrap(k.wantHeading - k.heading), yawVel: k.yawV, baseY: baseBodyY });
       w.root.position.set(k.x, sideLift((k.x - X0) * nrm.x + (k.z - Z0) * nrm.z) * SW_H, k.z);
       w.root.rotation.y = k.heading;
     };
