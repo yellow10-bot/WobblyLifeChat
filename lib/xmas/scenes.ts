@@ -1,16 +1,18 @@
-// The things that happen on the street every so often: a parcel delivery, a snowball fight, carol singers ...
+// The things that happen on the street every so often: a parcel delivery, a pizza delivery, a snowball fight, carol singers ...
 // One scene at a time, picked at random every minute or so. Nothing is staged under prefers-reduced-motion, and nothing during the secret-code nights.
 import { Puffs, type Kit, type Scene, type SceneCtx } from "./sceneKit";
 import { startDelivery } from "./sceneDelivery";
 import { startSnowball } from "./sceneSnow";
 import { startCarol } from "./sceneCarol";
+import { startPizza } from "./scenePizza";
 
-export type SceneName = "delivery" | "snowball" | "carol";
+export type SceneName = "delivery" | "pizza" | "snowball" | "carol";
 interface Def { name: SceneName; weight: number; start: (kit: Kit, opt?: Record<string, number>) => Scene | null; canRun?: (ctx: SceneCtx) => boolean }
 const DEFS: Def[] = [
   { name: "snowball", weight: 2, start: (k) => startSnowball(k) },
   { name: "carol", weight: 2, start: (k) => startCarol(k) },
   { name: "delivery", weight: 3, start: (k, o) => startDelivery(k, { house: o?.house }), canRun: (c) => !c.whiteOnRoad() },
+  { name: "pizza", weight: 3, start: (k, o) => startPizza(k, { house: o?.house }), canRun: (c) => !c.vanOnRoad() },
 ];
 
 export interface Scenes {

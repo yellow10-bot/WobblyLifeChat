@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-const paint = (g0: THREE.BufferGeometry, c: string) => {
+export const paint = (g0: THREE.BufferGeometry, c: string) => {
   const g = g0.index ? g0.toNonIndexed() : g0;
   for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
   g.clearGroups();
@@ -12,7 +12,7 @@ const paint = (g0: THREE.BufferGeometry, c: string) => {
   g.setAttribute("color", new THREE.BufferAttribute(a, 3));
   return g;
 };
-const bx = (w: number, h: number, d: number, x: number, y: number, z: number, c: string) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
+export const bx = (w: number, h: number, d: number, x: number, y: number, z: number, c: string) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
 export const propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
 export const KRAFT = ["#b98a55", "#a87a48", "#c49a63", "#b08050", "#caa56f"];

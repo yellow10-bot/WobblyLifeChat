@@ -9,6 +9,7 @@ import { buildAmbulance } from "./ambulance";
 import { buildCar, CAR_KINDS, CAR_COLOURS, type Car } from "./cars";
 import { DriverBank } from "./driver";
 import { createScenes } from "./scenes";
+import { buildPizzaTruck } from "./pizzaTruck";
 import { frontY, type Vehicle } from "./sceneKit";
 import type { Actor } from "./actors";
 
@@ -713,7 +714,7 @@ export function startStreet(mount: HTMLElement): () => void {
       }
     }
     const swapCar = (c: Veh) => {                 // a car that has driven off comes back as a different model
-      const free = pool.filter((m) => !vehs.some((o) => o.m === m) && !(m === pool[4] && (scenes.active() === "delivery" || scenes.pending() === "delivery"))); if (!free.length) return;   // (the big white pickup stays off the road while the delivery truck, which is the same model, is out)
+      const free = pool.filter((m) => !vehs.some((o) => o.m === m) && !(m === pool[4] && (scenes.active() === "delivery" || scenes.pending() === "delivery")) && !(m === pool[5] && (scenes.active() === "pizza" || scenes.pending() === "pizza"))); if (!free.length) return;   // (the big white pickup stays off the road while the delivery truck, and the van while the pizza van, which are the same models, are out)
       c.m.g.visible = false; c.m = free[Math.floor(Math.random() * free.length)]; dress(c.m); c.m.g.visible = true;
     };
     const roadClear = () => vehs.every((c) => { if (c.park?.state === "parked") return true; const d = (CT - c.t) * c.dirn; return !(d > -16 && d < 80); });   // a truck that is parked, and staying put, is no danger to anyone crossing
@@ -1555,13 +1556,14 @@ export function startStreet(mount: HTMLElement): () => void {
       if (i >= 0 && i < houseList && Math.abs(t - i * SP) < 3.4 && off + HB < 21.6) return frontY(off + HB);
       return sideLift(off) * SW_H;
     };
-    let truckCar: Car | null = null;
+    let truckCar: Car | null = null, pizzaCar: Car | null = null;
     const scenes = createScenes({
       sc, low, at, toStreet: (x, z) => ({ t: (x - X0) * dir.x + (z - Z0) * dir.z, off: (x - X0) * nrm.x + (z - Z0) * nrm.z }), alongYaw: Math.atan2(dir.x, dir.z),
       houseCount: houseList, spacing: SP, setback: HB, door: (i) => houseDoors[i], groundAt, night: () => curEnv.night, vehs, folk,
       truck: () => truckCar ??= (() => { const m = buildCar(4); disposables.push({ dispose: m.dispose } as unknown as THREE.Material); addFx(m); return m; })(),
+      pizzaTruck: () => pizzaCar ??= (() => { const m = buildPizzaTruck(); disposables.push({ dispose: m.dispose } as unknown as THREE.Material); addFx(m); return m; })(),
       seatDriver: (m) => bank.swap(m), puffTex: smokeTex, glowTex, codeBusy: () => codeWas || (codeOn() && curEnv.night > 0.3), own: (d) => { disposables.push(d); },
-      laneFar: LANE_FAR, crossing: CT, kerb: SW1, whiteOnRoad: () => vehs.some((v) => v.m === pool[4]),
+      laneFar: LANE_FAR, crossing: CT, kerb: SW1, whiteOnRoad: () => vehs.some((v) => v.m === pool[4]), vanOnRoad: () => vehs.some((v) => v.m === pool[5]),
     }, !window.__xmasManual, reduce);
     const step = (dt: number) => {
       fdt = dt; time += dt; envClock += dt; updateEvents(time); animateFestive(time);

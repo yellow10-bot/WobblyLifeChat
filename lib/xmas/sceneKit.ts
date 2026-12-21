@@ -39,6 +39,10 @@ export interface SceneCtx {
   own(d: { dispose(): void }): void;
   /** is the traffic's own big white pickup on the road right now? (the delivery truck is the same model, so it waits) */
   whiteOnRoad(): boolean;
+  /** the one red "Wobbly Life Pizza" van (built the first time it is asked for; it is the van model, so the traffic's own van keeps off the road while it is out) */
+  pizzaTruck(): Car;
+  /** is the traffic's own van on the road right now? (the pizza van is the same model, so the pizza scene waits) */
+  vanOnRoad(): boolean;
   /** the lane the delivery truck stops in, kerb side */
   laneFar: number;
   /** street position of the crosswalk, and the kerb (where the road meets the sidewalk) */
