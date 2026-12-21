@@ -8,6 +8,9 @@ import { codeSeason } from "./secret";
 import { buildAmbulance } from "./ambulance";
 import { buildCar, CAR_KINDS, CAR_COLOURS, type Car } from "./cars";
 import { DriverBank } from "./driver";
+import { createScenes } from "./scenes";
+import { frontY, type Vehicle } from "./sceneKit";
+import type { Actor } from "./actors";
 
 declare global { interface Window { __xmasLow?: boolean; __xmasManual?: boolean; __xmasHour?: number; __xmasSeed?: number; __xmasSantaTest?: boolean; __xmasCodeTest?: boolean; __xmas?: unknown } }
 
@@ -74,7 +77,7 @@ function wallBand(L: THREE.BufferGeometry[], y0: number, y1: number, ops: Op[], 
   }
   if (x < hw) L.push(box(hw - x, y1 - y0, T, (x + hw) / 2, (y0 + y1) / 2, fz, c));
 }
-function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vector3 } {
+function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vector3; door: THREE.Group } {
   const L: THREE.BufferGeometry[] = [], B: THREE.BufferGeometry[] = [], hw = W_ / 2, hd = D_ / 2, fz = hd - T / 2, trim = "#f4efe4";
   L.push(box(W_ + 1.2, BASE, D_ + 1.2, 0, BASE / 2, 0, "#4b5160"));
   const gOps: Op[] = [{ x: -9.5, w: 6, y: BASE + 2.4, h: 5.2 }, { x: 9.5, w: 6, y: BASE + 2.4, h: 5.2 }, { x: 0, w: 4.8, y: BASE, h: 7.4 }];
@@ -111,9 +114,8 @@ function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vect
   const fr = (cx2: number, cy: number, w: number, h: number) => { L.push(box(w + 0.7, 0.4, 0.5, cx2, cy - h / 2 - 0.2, hd + 0.1, trim), box(w + 0.7, 0.4, 0.5, cx2, cy + h / 2 + 0.2, hd + 0.1, trim), box(0.4, h, 0.5, cx2 - w / 2 - 0.2, cy, hd + 0.1, trim), box(0.4, h, 0.5, cx2 + w / 2 + 0.2, cy, hd + 0.1, trim), box(0.25, h, 0.3, cx2, cy, hd - 0.1, trim), box(w, 0.25, 0.3, cx2, cy, hd - 0.1, trim)); };
   for (const o of gOps.slice(0, 2)) fr(o.x, o.y + o.h / 2, o.w, o.h);
   for (const o of uOps) fr(o.x, o.y + o.h / 2, o.w, o.h);
-  L.push(box(4.8, 7.4, 0.5, 0, BASE + 3.7, hd - 0.4, "#3a2a22"), box(5.6, 0.5, 0.6, 0, BASE + 7.65, hd + 0.05, trim), box(0.5, 7.9, 0.6, -2.7, BASE + 3.95, hd + 0.05, trim), box(0.5, 7.9, 0.6, 2.7, BASE + 3.95, hd + 0.05, trim));
+  L.push(box(5.6, 0.5, 0.6, 0, BASE + 7.65, hd + 0.05, trim), box(0.5, 7.9, 0.6, -2.7, BASE + 3.95, hd + 0.05, trim), box(0.5, 7.9, 0.6, 2.7, BASE + 3.95, hd + 0.05, trim));
   L.push(box(7.5, 0.5, 3.2, 0, BASE + 8.2, hd + 1.4, "#2c3040"), box(0.5, 7.6, 0.5, -3.6, BASE + 4.2, hd + 2.8, trim), box(0.5, 7.6, 0.5, 3.6, BASE + 4.2, hd + 2.8, trim));
-  B.push(box(0.4, 0.4, 0.15, 1.6, BASE + 3.5, hd - 0.1, "#ffd27a"));
   const lamp = (x: number, y: number, z: number) => { L.push(box(0.2, 3, 0.2, x, y + 1.5, z, "#444")); B.push(box(1.2, 1.3, 1.2, x, y + 3.5, z, "#ffe7a8")); };
   const tree = (x: number, y: number, z: number) => { for (let k = 0; k < 3; k++) L.push(paint(new THREE.ConeGeometry(2.1 - k * 0.55, 2.2, 8).translate(x, y + 1.6 + k * 1.5, z), "#2f7a4f")); B.push(box(0.35, 0.35, 0.35, x + 0.8, y + 2.4, z + 1, "#ff5a5a"), box(0.35, 0.35, 0.35, x - 0.9, y + 3.6, z + 0.9, "#ffd24a"), box(0.35, 0.35, 0.35, x + 0.3, y + 4.6, z + 0.7, "#5aa8ff")); };
   const sofa = (x: number, y: number, z: number, c: string) => { L.push(box(7, 1.6, 2.8, x, y + 0.8, z, c), box(7, 2.2, 0.8, x, y + 2.1, z - 1.4, shadeHex(c, 0.85)), box(0.8, 2.2, 2.8, x - 3.6, y + 1.6, z, shadeHex(c, 0.85)), box(0.8, 2.2, 2.8, x + 3.6, y + 1.6, z, shadeHex(c, 0.85))); };
@@ -126,7 +128,11 @@ function house(wall: string, idx: number): { g: THREE.Group; chimney: THREE.Vect
   shelf(0, u0, -hd + 3); lamp(6.5, u0, zf - 1); bed(11, u0, zf - 2, ["#6fae6f", "#c9604f", "#4f86c9"][idx % 3]);
   const g = new THREE.Group();
   g.add(new THREE.Mesh(mergeGeometries(L)!, lam), new THREE.Mesh(mergeGeometries(B)!, bas), new THREE.Mesh(mergeGeometries(RM)!, basIn));
-  return { g, chimney: new THREE.Vector3(cx, ctop + 1.9, cz) };
+  // the front door is its own leaf, hinged on the left, so a scene can open it (it swings inward: rotation.y 0 is shut)
+  const door = new THREE.Group(); door.position.set(-2.4, 0, hd - 0.4);
+  door.add(new THREE.Mesh(box(4.8, 7.4, 0.5, 2.4, BASE + 3.7, 0, "#3a2a22"), lam), new THREE.Mesh(box(0.4, 0.4, 0.15, 4.0, BASE + 3.5, 0.3, "#ffd27a"), bas));
+  g.add(door); g.userData.door = door;
+  return { g, chimney: new THREE.Vector3(cx, ctop + 1.9, cz), door };
 }
 
 function mountain(r: number, h: number, seed: number): THREE.Mesh {
@@ -307,9 +313,9 @@ export function startStreet(mount: HTMLElement): () => void {
     const walls = ["#b5483d", "#3f7a62", "#35568a", "#d1a23c", "#6f5d94"];
     const lampGeo = mergeGeometries([box(0.6, 11, 0.6, 0, 5.5, 0, "#232733"), box(2.2, 0.5, 2.2, 0, 0.25, 0, "#232733"), box(1.8, 0.5, 1.8, 0, 11.2, 0, "#232733")])!, lampBulb = mergeGeometries([box(1.4, 1.8, 1.4, 0, 10.2, 0, "#ffe2a0")])!;
     disposables.push(lampGeo, lampBulb);
-    const houseList = low ? NH - 2 : NH;
+    const houseList = low ? NH - 2 : NH, houseDoors: THREE.Group[] = [];
     for (let i = 0; i < houseList; i++) {
-      const { g, chimney } = house(walls[i % walls.length], i); g.userData.house = i; g.userData.chimney = chimney; g.position.copy(at(i * SP, -HB)); g.rotation.y = yaw; sc.add(g);
+      const { g, chimney, door } = house(walls[i % walls.length], i); houseDoors[i] = door; g.userData.house = i; g.userData.chimney = chimney; g.position.copy(at(i * SP, -HB)); g.rotation.y = yaw; sc.add(g);
       g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) disposables.push(m.geometry); });
       const l = new THREE.Group(); l.add(new THREE.Mesh(lampGeo, lam), new THREE.Mesh(lampBulb, bas)); l.position.copy(at(i * SP + SP / 2, FURN_L)); l.position.y = SW_H; l.rotation.y = yaw; if (i % 2 === 0) { sc.add(l); poles.push({ x: l.position.x, z: l.position.z, r: 0.8 }); }
     }
@@ -653,6 +659,7 @@ export function startStreet(mount: HTMLElement): () => void {
     const slots = makeSlots();
     const count = low ? 6 : 9;
     const crowd: Walker[] = [];
+    const folk: Actor[] = [];                                            // the Wobblys of whatever little scene is on (see scenes.ts): the crowd steps round them
     const takenSlot = new Set<number>();
     const freeSlot = (g?: number) => { const c = slots.map((_, i) => i).filter((i) => !takenSlot.has(i) && (g === undefined || slots[i].group === g)); return c.length ? c[0] : -1; };
     const rng = (a: number, b: number) => a + Math.random() * (b - a);
@@ -676,7 +683,7 @@ export function startStreet(mount: HTMLElement): () => void {
     // ---------------- traffic: detailed cars that drive both ways past the crosswalk and give way to anybody on it
     const carYaw = Math.atan2(-dir.z, dir.x), T_MIN = -90, T_MAX = 330;
     interface Fx { heads: THREE.Sprite[]; tails: THREE.Sprite[]; pool: THREE.Mesh }
-    interface Veh { m: Car; t: number; v: number; vPrev: number; dirn: 1 | -1; lane: number; vMax: number; ph: number }
+    type Veh = Vehicle;
     const codeHalt = { on: false, t: 0, noCross: false };
     const vehs: Veh[] = [], carFx = new Map<Car, Fx>(), pool: Car[] = [];
     const bank = new DriverBank(), paintOf = new Map<Car, string>(); disposables.push({ dispose: () => bank.dispose() } as unknown as THREE.Material);
@@ -687,14 +694,17 @@ export function startStreet(mount: HTMLElement): () => void {
       if (m.recolor) { paintOf.set(m, hex); m.recolor(hex); }
       bank.swap(m);
     };
+    /** every car on the road gets soft head- and tail-light glows and a pool of light on the road ahead (they only show at dusk and after dark) */
+    const addFx = (m: Car) => {
+      const mk = (c: number, size: number, p: THREE.Vector3) => { const mat = new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(mat); sp.position.copy(p); sp.scale.set(size, size, 1); m.g.add(sp); disposables.push(mat); return sp; };
+      const heads = m.heads.map((p) => mk(0xfff0c0, 6.5, p)), tails = m.tails.map((p) => mk(0xff3030, 3.8, p));
+      const pmat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffeab8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }), pgeo = new THREE.PlaneGeometry(30, 15).rotateX(-Math.PI / 2);
+      const poolM = new THREE.Mesh(pgeo, pmat); poolM.position.set(m.L / 2 + 12, 0.1, 0); m.g.add(poolM); disposables.push(pmat, pgeo);
+      carFx.set(m, { heads, tails, pool: poolM }); m.g.visible = false; sc.add(m.g);
+    };
     {
       for (let k = 0; k < CAR_KINDS; k++) {       // every model is built once; the traffic picks from this pool and swaps cars as they come round again
-        const m = buildCar(k); disposables.push({ dispose: m.dispose } as unknown as THREE.Material);
-        const mk = (c: number, size: number, p: THREE.Vector3) => { const mat = new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(mat); sp.position.copy(p); sp.scale.set(size, size, 1); m.g.add(sp); disposables.push(mat); return sp; };
-        const heads = m.heads.map((p) => mk(0xfff0c0, 6.5, p)), tails = m.tails.map((p) => mk(0xff3030, 3.8, p));
-        const pmat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffeab8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }), pgeo = new THREE.PlaneGeometry(30, 15).rotateX(-Math.PI / 2);
-        const poolM = new THREE.Mesh(pgeo, pmat); poolM.position.set(m.L / 2 + 12, 0.1, 0); m.g.add(poolM); disposables.push(pmat, pgeo);
-        carFx.set(m, { heads, tails, pool: poolM }); m.g.visible = false; sc.add(m.g); pool.push(m);
+        const m = buildCar(k); disposables.push({ dispose: m.dispose } as unknown as THREE.Material); addFx(m); pool.push(m);
       }
       const n = low ? 3 : 4, order = [2, 5, 6, 0, 4, 1, 3];
       for (let i = 0; i < n; i++) {
@@ -703,10 +713,10 @@ export function startStreet(mount: HTMLElement): () => void {
       }
     }
     const swapCar = (c: Veh) => {                 // a car that has driven off comes back as a different model
-      const free = pool.filter((m) => !vehs.some((o) => o.m === m)); if (!free.length) return;
+      const free = pool.filter((m) => !vehs.some((o) => o.m === m) && !(m === pool[4] && (scenes.active() === "delivery" || scenes.pending() === "delivery"))); if (!free.length) return;   // (the big white pickup stays off the road while the delivery truck, which is the same model, is out)
       c.m.g.visible = false; c.m = free[Math.floor(Math.random() * free.length)]; dress(c.m); c.m.g.visible = true;
     };
-    const roadClear = () => vehs.every((c) => { const d = (CT - c.t) * c.dirn; return !(d > -16 && d < 80); });
+    const roadClear = () => vehs.every((c) => { if (c.park?.state === "parked") return true; const d = (CT - c.t) * c.dirn; return !(d > -16 && d < 80); });   // a truck that is parked, and staying put, is no danger to anyone crossing
     const tickCars = (dt: number, time: number) => {
       const pedOn = crowd.some((k) => k.cross), nk = Math.min(1, Math.max(curEnv.night, curEnv.dusk * 0.7) * 1.3);
       for (const c of vehs) {
@@ -714,8 +724,15 @@ export function startStreet(mount: HTMLElement): () => void {
         for (const o of vehs) { if (o === c || o.dirn !== c.dirn) continue; const gap = (o.t - c.t) * c.dirn - (o.m.L + c.m.L) / 2; if (gap > -2 && gap < 36) target = Math.min(target, Math.max(0, (gap - 9) * 1.3)); }
         if (codeHalt.on) { const dS = (codeHalt.t - (c.dirn < 0 ? 32 : 20) * c.dirn - c.t) * c.dirn - c.m.L / 2; if (dS > -3) target = Math.min(target, Math.max(0, dS - 1.5) * 1.6); }
         if (pedOn) { const dStop = (CT - c.t) * c.dirn - c.m.L / 2 - 6; if (dStop > -3 && dStop < 55) target = Math.min(target, Math.max(0, dStop - 1.5) * 1.1); }
+        if (c.park) {                                                   // a delivery truck eases to its stopping place and waits there until it is sent off
+          const rem = (c.park.t - c.t) * c.dirn;
+          if (c.park.state === "go") target = Math.min(target, rem < 0.1 ? 0 : Math.sqrt(2 * 4.2 * Math.max(0, rem - 0.15)));
+          else if (c.park.state === "parked") target = 0;
+        }
         c.v += Math.max((codeHalt.on ? -40 : -18) * dt, Math.min(6 * dt, target - c.v)); if (c.v < 0.05 && target === 0) c.v = 0;
         c.t += c.dirn * c.v * dt;
+        if (c.park?.state === "go" && (c.park.t - c.t) * c.dirn < 0.3 && c.v < 1.2) { c.t = c.park.t; c.v = 0; c.park.state = "parked"; }
+        if (c.once && ((c.dirn > 0 && c.t > T_MAX + 30) || (c.dirn < 0 && c.t < T_MIN))) { c.dead = true; continue; }   // a one-off vehicle is taken off the road at the far end
         if ((c.dirn > 0 && c.t > T_MAX) || (c.dirn < 0 && c.t < T_MIN)) { swapCar(c); c.t = c.dirn > 0 ? T_MIN - Math.random() * 25 : T_MAX + Math.random() * 25; c.vMax = 20 + Math.random() * 7; c.v = c.vMax * 0.8; }
         const p = at(c.t, c.lane), g = c.m.g; g.position.set(p.x, 0.06, p.z); g.rotation.y = carYaw + (c.dirn < 0 ? Math.PI : 0);
         for (const w of c.m.wheels) w.rotation.z -= (c.v * dt) / c.m.R;
@@ -725,6 +742,7 @@ export function startStreet(mount: HTMLElement): () => void {
         const fx = carFx.get(c.m)!; for (const h of fx.heads) (h.material as THREE.SpriteMaterial).opacity = nk * 0.95; for (const tl of fx.tails) (tl.material as THREE.SpriteMaterial).opacity = 0.22 + nk * 0.45 + braking;
         (fx.pool.material as THREE.MeshBasicMaterial).opacity = nk * 0.5;
       }
+      for (let i = vehs.length - 1; i >= 0; i--) if (vehs[i].dead) { vehs[i].m.g.visible = false; vehs.splice(i, 1); }
     };
 
     // ---------------- the market: shopkeepers behind the counters, shoppers at the stalls
@@ -894,6 +912,12 @@ export function startStreet(mount: HTMLElement): () => void {
       for (const o of poles) {
         const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
         const d = Math.hypot(dx, dz), m = o.r + WR; if (d >= m) continue;
+        const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0; k.x = o.x + ux * m; k.z = o.z + uz * m; hit = true; nx = ux; nz = uz;
+      }
+      for (const o of folk) {                                          // whoever is in a little scene (a courier at a door, a snowball thrower) is a fixed obstacle: the crowd walks round
+        if (!o.w.root.visible) continue;
+        const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue;
+        const d = Math.hypot(dx, dz), m = 1.0 + WR; if (d >= m) continue;
         const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0; k.x = o.x + ux * m; k.z = o.z + uz * m; hit = true; nx = ux; nz = uz;
       }
       for (let bi = 0; bi < stallBoxes.length + dynBoxes.length; bi++) {
@@ -1525,10 +1549,25 @@ export function startStreet(mount: HTMLElement): () => void {
         (p.s.material as THREE.SpriteMaterial).opacity = 0.85 * Math.min(1, u * 8) * (1 - u) ** 1.4; (p.s.material as THREE.SpriteMaterial).color.copy(smokeTint);
       }
     };
+    // ---------------- the little scenes that happen every so often (a delivery, a snowball fight, carol singers ...)
+    const groundAt = (x: number, z: number) => {                         // how high the ground is: the sidewalk, and the ramp, steps and stoop of a front-door path
+      const dx = x - X0, dz = z - Z0, t = dx * dir.x + dz * dir.z, off = dx * nrm.x + dz * nrm.z, i = Math.round(t / SP);
+      if (i >= 0 && i < houseList && Math.abs(t - i * SP) < 3.4 && off + HB < 21.6) return frontY(off + HB);
+      return sideLift(off) * SW_H;
+    };
+    let truckCar: Car | null = null;
+    const scenes = createScenes({
+      sc, low, at, toStreet: (x, z) => ({ t: (x - X0) * dir.x + (z - Z0) * dir.z, off: (x - X0) * nrm.x + (z - Z0) * nrm.z }), alongYaw: Math.atan2(dir.x, dir.z),
+      houseCount: houseList, spacing: SP, setback: HB, door: (i) => houseDoors[i], groundAt, night: () => curEnv.night, vehs, folk,
+      truck: () => truckCar ??= (() => { const m = buildCar(4); disposables.push({ dispose: m.dispose } as unknown as THREE.Material); addFx(m); return m; })(),
+      seatDriver: (m) => bank.swap(m), puffTex: smokeTex, glowTex, codeBusy: () => codeWas || (codeOn() && curEnv.night > 0.3), own: (d) => { disposables.push(d); },
+      laneFar: LANE_FAR, crossing: CT, kerb: SW1, whiteOnRoad: () => vehs.some((v) => v.m === pool[4]),
+    }, !window.__xmasManual, reduce);
     const step = (dt: number) => {
       fdt = dt; time += dt; envClock += dt; updateEvents(time); animateFestive(time);
       if (envClock > 0.5) { envClock = 0; curEnv = envNow(); applyEnv(curEnv); }
       tickCars(dt, time);
+      scenes.update(time, dt);
       for (const k of crowd) tickWalker(k, dt, time);
       for (const v of vends) tickVend(v, dt, time);
       { const on = Math.floor(time * 1.8) % 2; blink.forEach((m, i) => (m.material as THREE.MeshBasicMaterial).color.set(i % 2 === on ? "#ffb020" : "#3a2a10")); }
@@ -1543,7 +1582,7 @@ export function startStreet(mount: HTMLElement): () => void {
         step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
         render: () => renderer.render(sc, camera), renderWith: (c: THREE.Camera) => renderer.render(sc, c),
         setHour: (h: number) => { window.__xmasHour = h; curEnv = envNow(); applyEnv(curEnv); },
-        camera, crowd, vehs, pool, vends, shopSpots, poles, stallBoxes, slots, WP, scene: sc, santa, medics, sleigh, amb, crack, at, codeInfo: () => ({ tS, offM, AT, AOFF, AS, SL, STOP, T_AMB, T_B, T_HIT, T_SIT, YL, Lp, FEET: FEET.toArray(), psiL, dir: dir.toArray(), nrm: nrm.toArray(), T: { T_BACK, T_ST0, T_L0, T_W0, T_W1, T_S0, T_S1, T_D0, T_D1, T_GO }, runs: [polyF.L, polyH.L, backF.L, backH.L] }),
+        clock: () => time, camera, crowd, vehs, pool, scenes, folk, groundAt, vends, shopSpots, poles, stallBoxes, slots, WP, scene: sc, santa, medics, sleigh, amb, crack, at, codeInfo: () => ({ tS, offM, AT, AOFF, AS, SL, STOP, T_AMB, T_B, T_HIT, T_SIT, YL, Lp, FEET: FEET.toArray(), psiL, dir: dir.toArray(), nrm: nrm.toArray(), T: { T_BACK, T_ST0, T_L0, T_W0, T_W1, T_S0, T_S1, T_D0, T_D1, T_GO }, runs: [polyF.L, polyH.L, backF.L, backH.L] }),
         snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
       };
     } else {
