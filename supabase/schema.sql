@@ -282,14 +282,14 @@ create table if not exists public.secret_claims (
 alter table public.secret_claims enable row level security;   -- no policies: only the server (service role) can touch it
 revoke all on public.secret_claims from anon, authenticated;
 -- nobody but the server may flip the flag on a chat
-create or replace function public.guard_secret_flag() returns trigger language plpgsql as $$
+create or replace function public.guard_secret_flag() returns trigger language plpgsql set search_path = public as $$
 begin
   if new.is_secret is distinct from old.is_secret and current_user in ('anon', 'authenticated') then raise exception 'Not allowed'; end if;
   return new;
 end $$;
 create trigger guard_secret_flag before update of is_secret on public.chats for each row execute function public.guard_secret_flag();
 -- (the migration also inserted the chat "🤫 Secret Chat", is_listed = false, is_secret = true, owner = the admin, with the admin as its member)
-create or replace function public.secret_cap() returns int language sql immutable as $$ select 10 $$;
+create or replace function public.secret_cap() returns int language sql immutable set search_path = public as $$ select 10 $$;
 -- Called by the server (service role) after it has checked the code. Returns {status: joined | already | used | full, chat_id}.
 create or replace function public.redeem_secret_code(p_user uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
