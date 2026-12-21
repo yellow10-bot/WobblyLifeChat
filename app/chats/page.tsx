@@ -9,7 +9,7 @@ import { Avatar, Confirm, Menu, Modal, Prompt } from "@/components/ui";
 import ProfileEditor from "@/components/ProfileEditor";
 import { deleteChat, leaveChat, renameChat } from "@/lib/chatActions";
 
-type Chat = { id: string; name: string; owner_id: string };
+type Chat = { id: string; name: string; owner_id: string; is_secret?: boolean };
 type Listed = { id: string; name: string; owner_username: string; member_count: number; status: "member" | "requested" | "none" };
 
 export default function Chats() {
@@ -35,7 +35,7 @@ export default function Chats() {
   const load = useCallback(async () => {
     try {
       const [c, r, d] = await Promise.all([
-        supabase.from("chats").select("id,name,owner_id").order("created_at", { ascending: false }),
+        supabase.from("chats").select("id,name,owner_id,is_secret").order("created_at", { ascending: false }),
         supabase.from("join_requests").select("chat_id"),
         supabase.rpc("list_chats"),
       ]);
@@ -261,7 +261,7 @@ export default function Chats() {
       )}
       {dlg?.k === "leave" && (
         <Confirm title={`Leave "${dlg.c.name}"?`} action="Leave" onNo={() => setDlg(null)}
-          body="You'll lose access to it. You can ask to join again later."
+          body={dlg.c.is_secret ? "You won't be able to get back in with the code. Only EloWobblio can add you again." : "You'll lose access to it. You can ask to join again later."}
           onYes={async () => { const e = await leaveChat(dlg.c.id, session.user.id); setDlg(null); if (e) setErr(e); else load(); }} />
       )}
     </div>

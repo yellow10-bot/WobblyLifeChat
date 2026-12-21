@@ -269,3 +269,50 @@ begin
 end $$;
 revoke all on function update_my_profile(text, text) from public, anon;
 grant execute on function update_my_profile(text, text) to authenticated;
+
+
+-- ---- Secret chat (migration "secret_chat") ----
+-- One hidden chat, owned by the admin, reached by typing Santa's code. At most secret_cap() (10) people can get in that way.
+alter table public.chats add column if not exists is_secret boolean not null default false;
+create unique index if not exists one_secret_chat on public.chats ((true)) where is_secret;
+create table if not exists public.secret_claims (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  claimed_at timestamptz not null default now()
+);
+alter table public.secret_claims enable row level security;   -- no policies: only the server (service role) can touch it
+revoke all on public.secret_claims from anon, authenticated;
+-- nobody but the server may flip the flag on a chat
+create or replace function public.guard_secret_flag() returns trigger language plpgsql as $$
+begin
+  if new.is_secret is distinct from old.is_secret and current_user in ('anon', 'authenticated') then raise exception 'Not allowed'; end if;
+  return new;
+end $$;
+create trigger guard_secret_flag before update of is_secret on public.chats for each row execute function public.guard_secret_flag();
+-- (the migration also inserted the chat "🤫 Secret Chat", is_listed = false, is_secret = true, owner = the admin, with the admin as its member)
+create or replace function public.secret_cap() returns int language sql immutable as $$ select 10 $$;
+-- Called by the server (service role) after it has checked the code. Returns {status: joined | already | used | full, chat_id}.
+create or replace function public.redeem_secret_code(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cid uuid; n int;
+begin
+  select id into cid from chats where is_secret limit 1;
+  if cid is null then raise exception 'The secret chat is missing'; end if;
+  perform pg_advisory_xact_lock(7731001);
+  if exists (select 1 from chat_members where chat_id = cid and user_id = p_user) then return jsonb_build_object('status', 'already', 'chat_id', cid); end if;
+  if exists (select 1 from secret_claims where user_id = p_user) then return jsonb_build_object('status', 'used'); end if;
+  select count(*) into n from secret_claims;
+  if n >= secret_cap() then return jsonb_build_object('status', 'full'); end if;
+  insert into secret_claims (user_id) values (p_user);
+  insert into chat_members (chat_id, user_id) values (cid, p_user) on conflict do nothing;
+  return jsonb_build_object('status', 'joined', 'chat_id', cid);
+end $$;
+revoke all on function public.redeem_secret_code(uuid) from public, anon, authenticated;
+grant execute on function public.redeem_secret_code(uuid) to service_role;
+-- How many spots are taken (admins only)
+create or replace function public.secret_spots() returns jsonb
+language sql security definer stable set search_path = public as $$
+  select case when is_admin() then jsonb_build_object('used', (select count(*) from secret_claims), 'max', secret_cap()) else null end
+$$;
+revoke all on function public.secret_spots() from public, anon;
+grant execute on function public.secret_spots() to authenticated;
+-- request_join ignores the secret chat ("Chat not found"); set_chat_listed refuses to list it ("The secret chat always stays hidden")

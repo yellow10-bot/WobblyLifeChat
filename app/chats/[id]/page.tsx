@@ -32,7 +32,8 @@ export default function ChatPage() {
   const session = useSession();
   const me = session?.user.id;
   const [state, setState] = useState<"loading" | "member" | "outsider" | "requested">("loading");
-  const [chat, setChat] = useState<{ name: string; owner_id: string; is_listed: boolean } | null>(null);
+  const [chat, setChat] = useState<{ name: string; owner_id: string; is_listed: boolean; is_secret: boolean } | null>(null);
+  const [spots, setSpots] = useState<{ used: number; max: number } | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [members, setMembers] = useState<Person[]>([]);
   const [reqs, setReqs] = useState<Person[]>([]);
@@ -42,7 +43,7 @@ export default function ChatPage() {
   const [outsiderName, setOutsiderName] = useState("");
   const [myAdmin, setMyAdmin] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [dlg, setDlg] = useState<null | { k: "rename" | "delete" } | { k: "remove" | "profile"; p: Person }>(null);
+  const [dlg, setDlg] = useState<null | { k: "rename" | "delete" | "leave" } | { k: "remove" | "profile"; p: Person }>(null);
   const [reacts, setReacts] = useState<{ message_id: number; user_id: string; emoji: string }[]>([]);
   const [online, setOnline] = useState<Record<string, boolean>>({});
   const [typers, setTypers] = useState<string[]>([]);
@@ -59,13 +60,14 @@ export default function ChatPage() {
     if (loading.current) return;
     loading.current = true;
     try {
-      const { data: c } = await supabase.from("chats").select("name,owner_id,is_listed").eq("id", id).maybeSingle();
+      const { data: c } = await supabase.from("chats").select("name,owner_id,is_listed,is_secret").eq("id", id).maybeSingle();
       if (!c) {
         setState((s) => (s === "requested" ? s : "outsider"));
         return;
       }
       setChat(c);
       setState("member");
+      if (c.is_secret) supabase.rpc("secret_spots").then(({ data }) => setSpots(data && typeof data === "object" ? (data as { used: number; max: number }) : null));
       const [m, p, r, rx] = await Promise.all([
         supabase.from("messages").select("id,user_id,body,image_path,created_at,profiles!messages_user_id_fkey(username,display_name,is_admin,role_title,wobbly)").eq("chat_id", id).order("created_at", { ascending: false }).limit(200),
         supabase.from("chat_members").select("user_id,joined_at,profiles(username,display_name,is_admin,role_title,created_at,wobbly)").eq("chat_id", id),
@@ -224,6 +226,10 @@ export default function ChatPage() {
     setDlg(null);
     if (e) setErr(e); else load();
   };
+  const doLeave = async () => {
+    await supabase.from("chat_members").delete().eq("chat_id", id).eq("user_id", me!);
+    window.location.href = "/chats";
+  };
   const doDelete = async () => {
     const e = await deleteChat(id);
     if (e) { setDlg(null); return setErr(e); }
@@ -372,10 +378,7 @@ export default function ChatPage() {
             </div>
           ))}
           {!isOwner && !myAdmin && (
-            <button className="ghost sm" style={{ marginTop: 8 }} onClick={async () => {
-              await supabase.from("chat_members").delete().eq("chat_id", id).eq("user_id", me!);
-              window.location.href = "/chats";
-            }}>
+            <button className="ghost sm" style={{ marginTop: 8 }} onClick={() => (chat?.is_secret ? setDlg({ k: "leave" }) : void doLeave())}>
               Leave chat
             </button>
           )}
@@ -400,15 +403,21 @@ export default function ChatPage() {
                 </div>
               ))}
             </div>
-            <label className="mute" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input
-                type="checkbox"
-                style={{ width: "auto" }}
-                checked={!!chat?.is_listed}
-                onChange={(e) => run(supabase.rpc("set_chat_listed", { p_chat: id, p_listed: e.target.checked }))}
-              />
-              Show this chat in "Find chats" so people can request to join
-            </label>
+            {chat?.is_secret ? (
+              <div className="mute" style={{ fontSize: 13 }}>
+                🤫 Secret chat: it never shows up in "Find chats", and people get in with Santa's code{spots ? ` (${spots.used} of ${spots.max} spots used)` : ""}. You can also add people by username below.
+              </div>
+            ) : (
+              <label className="mute" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  type="checkbox"
+                  style={{ width: "auto" }}
+                  checked={!!chat?.is_listed}
+                  onChange={(e) => run(supabase.rpc("set_chat_listed", { p_chat: id, p_listed: e.target.checked }))}
+                />
+                Show this chat in "Find chats" so people can request to join
+              </label>
+            )}
             <form onSubmit={add}>
               <h3 className="mute" style={{ margin: "0 0 6px", fontSize: 12, textTransform: "uppercase", letterSpacing: ".08em" }}>
                 Add by username
@@ -428,9 +437,13 @@ export default function ChatPage() {
         <Confirm title={`Delete "${chat?.name}"?`} action="Delete forever" onYes={doDelete} onNo={() => setDlg(null)}
           body="This removes the chat, every message and every picture in it for everyone. It can't be undone." />
       )}
+      {dlg?.k === "leave" && (
+        <Confirm title={`Leave "${chat?.name}"?`} action="Leave" onYes={doLeave} onNo={() => setDlg(null)}
+          body="You won't be able to get back in with the code. Only EloWobblio can add you again." />
+      )}
       {dlg?.k === "remove" && (
         <Confirm title={`Remove ${nm(dlg.p.profiles)}?`} action="Remove" onYes={() => doRemove(dlg.p)} onNo={() => setDlg(null)}
-          body="They'll lose access to this chat. They can ask to join again later." />
+          body={chat?.is_secret ? "They'll lose access to this chat, and the code won't let them back in." : "They'll lose access to this chat. They can ask to join again later."} />
       )}
       {dlg?.k === "profile" && (() => {
         const p = dlg.p;
