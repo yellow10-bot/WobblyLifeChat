@@ -183,7 +183,7 @@ function makeSlots(): Slot[] {
   GROUPS.forEach((t, gi) => {
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2 + gi * 0.7, c = at(t, WALK_OFF);
-      const x = c.x + Math.cos(a) * 2.7, z = c.z + Math.sin(a) * 1.9;
+      const x = c.x + Math.cos(a) * 4.2, z = c.z + Math.sin(a) * 2.2;
       s.push({ x, z, face: Math.atan2(c.x - x, c.z - z), group: gi });
     }
   });
@@ -659,11 +659,12 @@ export function startStreet(mount: HTMLElement): () => void {
 
     // ---------------- Wobblys
     const slots = makeSlots();
+    const groupBlocked: boolean[] = GROUPS.map(() => false);             // a chatting spot is closed while a little scene (a delivery, a snowball fight ...) is happening nearby: nobody stands about in its way
     const count = low ? 6 : 9;
     const crowd: Walker[] = [];
     const folk: Actor[] = [];                                            // the Wobblys of whatever little scene is on (see scenes.ts): the crowd steps round them
     const takenSlot = new Set<number>();
-    const freeSlot = (g?: number) => { const c = slots.map((_, i) => i).filter((i) => !takenSlot.has(i) && (g === undefined || slots[i].group === g)); return c.length ? c[0] : -1; };
+    const freeSlot = (g?: number) => { const c = slots.map((_, i) => i).filter((i) => !takenSlot.has(i) && !groupBlocked[slots[i].group] && (g === undefined || slots[i].group === g)); return c.length ? c[0] : -1; };
     const rng = (a: number, b: number) => a + Math.random() * (b - a);
     const nReg = low ? 3 : 5;
     for (let i = 0; i < count + nReg; i++) {
@@ -911,6 +912,16 @@ export function startStreet(mount: HTMLElement): () => void {
       const v = vendBy.get(sp.si); if (v) v.cust = k; k.w.root.position.set(k.x, 0, k.z);
     });
     // keep Wobblys out of sign poles, lamp posts and stalls: anything that ends up inside one is pushed out and slides on around it, the way it was heading
+    const gCentre = GROUPS.map((g) => at(g, WALK_OFF)); let gbT = -9;
+    const refreshBlocked = (t: number) => {
+      if (t - gbT < 0.3 && t >= gbT) return; gbT = t;
+      GROUPS.forEach((_, gi) => {
+        const c = gCentre[gi]; let b = false;
+        for (const a of folk) if (a.visible && Math.hypot(a.x - c.x, a.z - c.z) < 17) { b = true; break; }
+        if (!b) for (const v of vehs) if (v.park && Math.hypot(v.m.g.position.x - c.x, v.m.g.position.z - c.z) < 17) { b = true; break; }
+        groupBlocked[gi] = b;
+      });
+    };
     const avoid = (k: Walker, dt: number) => {
       let hit = false, nx = 0, nz = 0;
       for (const o of crowd) {                                         // Wobblys give each other room: they ease apart and both step to their own right, so two walking towards each other pass instead of walking through
@@ -961,6 +972,8 @@ export function startStreet(mount: HTMLElement): () => void {
       const routed = k.mode === "go" || k.mode === "wait" || k.mode === "browse";
       if (routed) routeTick(k, dt);
       // ---- decisions
+      refreshBlocked(t);
+      if (!routed && k.mode === "idle" && k.slot >= 0 && groupBlocked[slots[k.slot].group] && k.clock <= k.until) k.until = k.clock - 0.01;   // somebody standing where a scene is happening moves on
       if (!routed && k.mode === "idle" && k.clock > k.until && moving() < MAX_MOVING && !reduce) {
         if (k.commuter && k.trips % 3 === 0 && startTrip(k)) return tickWalker(k, 0, t);
         // wander to another slot, usually in a neighbouring group so there is somebody to chat with
