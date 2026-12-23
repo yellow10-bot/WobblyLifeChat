@@ -912,14 +912,15 @@ export function startStreet(mount: HTMLElement): () => void {
       const v = vendBy.get(sp.si); if (v) v.cust = k; k.w.root.position.set(k.x, 0, k.z);
     });
     // keep Wobblys out of sign poles, lamp posts and stalls: anything that ends up inside one is pushed out and slides on around it, the way it was heading
-    const gCentre = GROUPS.map((g) => at(g, WALK_OFF)); let gbT = -9;
+    const gCentre = GROUPS.map((g) => at(g, WALK_OFF)), gHold = GROUPS.map(() => -9); let gbT = -9;
     const refreshBlocked = (t: number) => {
       if (t - gbT < 0.3 && t >= gbT) return; gbT = t;
       GROUPS.forEach((_, gi) => {
         const c = gCentre[gi]; let b = false;
-        for (const a of folk) if (a.visible && Math.hypot(a.x - c.x, a.z - c.z) < 17) { b = true; break; }
-        if (!b) for (const v of vehs) if (v.park && Math.hypot(v.m.g.position.x - c.x, v.m.g.position.z - c.z) < 17) { b = true; break; }
-        groupBlocked[gi] = b;
+        for (const a of folk) if (a.visible && Math.hypot(a.x - c.x, a.z - c.z) < 26) { b = true; break; }
+        if (!b) for (const v of vehs) if (v.park && Math.hypot(v.m.g.position.x - c.x, v.m.g.position.z - c.z) < 26) { b = true; break; }
+        if (b) gHold[gi] = t;
+        groupBlocked[gi] = t - gHold[gi] < 4;                         // (and a few seconds after, so a spot doesn't open and close again while somebody is still at the door)
       });
     };
     const avoid = (k: Walker, dt: number) => {
@@ -973,8 +974,9 @@ export function startStreet(mount: HTMLElement): () => void {
       if (routed) routeTick(k, dt);
       // ---- decisions
       refreshBlocked(t);
-      if (!routed && k.mode === "idle" && k.slot >= 0 && groupBlocked[slots[k.slot].group] && k.clock <= k.until) k.until = k.clock - 0.01;   // somebody standing where a scene is happening moves on
-      if (!routed && k.mode === "idle" && k.clock > k.until && moving() < MAX_MOVING && !reduce) {
+      const inWay = !routed && k.mode === "idle" && k.slot >= 0 && groupBlocked[slots[k.slot].group];   // somebody standing where a scene is happening moves on, at once
+      if (inWay && k.clock <= k.until) k.until = k.clock - 0.01;
+      if (!routed && k.mode === "idle" && k.clock > k.until && (moving() < MAX_MOVING || inWay) && !reduce) {
         if (k.commuter && k.trips % 3 === 0 && startTrip(k)) return tickWalker(k, 0, t);
         // wander to another slot, usually in a neighbouring group so there is somebody to chat with
         const here = slots[k.slot].group, dn = (k.trips + k.i) % 2 ? -1 : 1, g = here + dn >= 0 && here + dn < GROUPS.length ? here + dn : here - dn;
@@ -1615,7 +1617,7 @@ export function startStreet(mount: HTMLElement): () => void {
         step: (dt: number, n = 1) => { for (let i = 0; i < n; i++) step(dt); },
         render: () => renderer.render(sc, camera), renderWith: (c: THREE.Camera) => renderer.render(sc, c),
         setHour: (h: number) => { window.__xmasHour = h; curEnv = envNow(); applyEnv(curEnv); },
-        clock: () => time, camera, crowd, vehs, pool, scenes, folk, groundAt, vends, shopSpots, poles, stallBoxes, slots, WP, scene: sc, santa, medics, sleigh, amb, crack, at, codeInfo: () => ({ tS, offM, AT, AOFF, AS, SL, STOP, T_AMB, T_B, T_HIT, T_SIT, YL, Lp, FEET: FEET.toArray(), psiL, dir: dir.toArray(), nrm: nrm.toArray(), T: { T_BACK, T_ST0, T_L0, T_W0, T_W1, T_S0, T_S1, T_D0, T_D1, T_GO }, runs: [polyF.L, polyH.L, backF.L, backH.L] }),
+        clock: () => time, camera, crowd, vehs, pool, scenes, folk, groundAt, vends, shopSpots, poles, stallBoxes, slots, groupBlocked, WP, scene: sc, santa, medics, sleigh, amb, crack, at, codeInfo: () => ({ tS, offM, AT, AOFF, AS, SL, STOP, T_AMB, T_B, T_HIT, T_SIT, YL, Lp, FEET: FEET.toArray(), psiL, dir: dir.toArray(), nrm: nrm.toArray(), T: { T_BACK, T_ST0, T_L0, T_W0, T_W1, T_S0, T_S1, T_D0, T_D1, T_GO }, runs: [polyF.L, polyH.L, backF.L, backH.L] }),
         snap: () => crowd.map((k) => ({ i: k.i, mode: k.mode, x: +k.x.toFixed(1), z: +k.z.toFixed(1), slot: k.slot, sp: +k.speed.toFixed(2) })),
       };
     } else {
