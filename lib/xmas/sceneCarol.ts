@@ -11,7 +11,7 @@ const NOTE_COLS = [0xffc23a, 0xff5f9e, 0x4aa8ff, 0x58d66a, 0xff7a3a];
 export function startCarol(kit: Kit): Scene | null {
   const ctx = kit, A = ctx.alongYaw;
   const S = (t: number, off: number): V2 => { const p = ctx.at(t, off); return [p.x, p.z]; };
-  const n = ctx.low ? 3 : 4, tc = 33.5 + Math.random() * 1.5, oc = 22.8, gap = n === 4 ? 2.3 : 2.6;
+  const n = ctx.low ? 3 : 4, tc = 35.0 + Math.random() * 1.5, oc = 22.8, gap = n === 4 ? 4.5 : 4.8;
   const base = Math.floor(Math.random() * WINTER.length), T_SING = 20 + Math.random() * 4;
   const books = songbookGeo(); ctx.own(books);
   const tex = [noteTexture(0), noteTexture(1)]; tex.forEach((t) => ctx.own(t));
@@ -20,7 +20,7 @@ export function startCarol(kit: Kit): Scene | null {
   // they stand in a loose line across the camera's view (a ring would hide half of them behind the other half), all turned toward the street
   const F = S(tc - 6.1, oc + 6.7);
   for (let i = 0; i < n; i++) {
-    const k = (i - (n - 1) / 2) * gap + (Math.random() - 0.5) * 0.4, dt = k * 0.73, dof = k * 0.68 + (i % 2 ? 0.35 : -0.35);
+    const k = (i - (n - 1) / 2) * gap + (Math.random() - 0.5) * 0.4, dt = k * 0.96, dof = k * 0.14 + (i % 2 ? 0.45 : -0.45);
     const spot = S(tc + dt, oc + dof);
     const a = new Actor(WINTER[(base + i * 3) % WINTER.length], ctx.groundAt); ctx.sc.add(a.w.root); ctx.folk.push(a);
     const book = new THREE.Mesh(books, propMat); book.scale.setScalar(1.15); ctx.sc.add(book); book.visible = false;

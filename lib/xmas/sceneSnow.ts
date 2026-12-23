@@ -15,7 +15,7 @@ export function startSnowball(kit: Kit): Scene | null {
   const S = (t: number, off: number): V2 => { const p = ctx.at(t, off); return [p.x, p.z]; };
   const spots: [number, number, number][] = ctx.low
     ? [[0, 27.6, 24.5], [1, 40.6, 24.0]]
-    : [[0, 27.0, 22.6], [0, 29.9, 24.6], [1, 40.6, 22.4], [1, 43.5, 24.5]];
+    : [[0, 28.0, 22.4], [0, 32.6, 25.0], [1, 42.0, 22.4], [1, 46.6, 25.0]];
   const base = Math.floor(Math.random() * WINTER.length), pick = Math.floor(Math.random() * 2);
   const order = spots.map((_, i) => i);
   const T_IN = 3.6, T_FIGHT = 26, T_END = T_IN + T_FIGHT;

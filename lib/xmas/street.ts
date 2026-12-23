@@ -915,8 +915,8 @@ export function startStreet(mount: HTMLElement): () => void {
       let hit = false, nx = 0, nz = 0;
       for (const o of crowd) {                                         // Wobblys give each other room: they ease apart and both step to their own right, so two walking towards each other pass instead of walking through
         if (o === k || !o.w.root.visible) continue;
-        const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
-        const d = Math.hypot(dx, dz), m = 2.7; if (d >= m) continue;
+        const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 4.5 || Math.abs(dz) > 4.5) continue;
+        const d = Math.hypot(dx, dz), m = 4.2; if (d >= m) continue;
         const moving = k.speed > 0.3 || o.speed > 0.3; if (!moving) continue;
         const u = d > 1e-4 ? 1 / d : 0, pen = (m - d) / m, ex = d > 1e-4 ? dx * u : Math.cos(k.i), ez = d > 1e-4 ? dz * u : Math.sin(k.i);
         k.x += ex * pen * 5.5 * dt; k.z += ez * pen * 5.5 * dt;
@@ -929,8 +929,8 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       for (const o of folk) {                                          // whoever is in a little scene (a courier at a door, a snowball thrower) is a fixed obstacle: the crowd walks round
         if (!o.w.root.visible) continue;
-        const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue;
-        const d = Math.hypot(dx, dz), m = 1.0 + WR; if (d >= m) continue;
+        const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
+        const d = Math.hypot(dx, dz), m = 2.4 + WR; if (d >= m) continue;
         const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0; k.x = o.x + ux * m; k.z = o.z + uz * m; hit = true; nx = ux; nz = uz;
       }
       for (let bi = 0; bi < stallBoxes.length + dynBoxes.length; bi++) {
@@ -1253,9 +1253,14 @@ export function startStreet(mount: HTMLElement): () => void {
         for (let k = 0; k < e.idx.length; k++) { if (e.skinned) (e.mesh as THREE.SkinnedMesh).getVertexPosition(e.idx[k], lowVec); else lowVec.fromBufferAttribute(pos, e.idx[k]); lowVec.applyMatrix4(e.mesh.matrixWorld); if (lowVec.y < lo) lo = lowVec.y; }
         if (e.skinned) body = Math.min(body, lo); else head = Math.min(head, lo);
       }
-      return 0.06 - Math.min(body, head + 0.3);
+      return -0.2 - Math.min(body, head + 0.3);     // his round body sinks a little into the road (it hides it), so he looks lying ON it, not hovering over it
     };
     let yLieS = YL, yLieSet = false;
+    // a soft shadow on the road under him while he lies there, so he looks like he is resting on it
+    const lieSh = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d")!; const gr = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+      gr.addColorStop(0, "rgba(0,0,0,0.55)"); gr.addColorStop(0.6, "rgba(0,0,0,0.3)"); gr.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(c), m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m); mesh.visible = false; mesh.renderOrder = 2; mesh.scale.set(12, 1, 9); sc.add(mesh); disposables.push(t, m, mesh.geometry); return mesh; })();
     // Santa's brown bag (on his back)
     const bag = new THREE.Group();
     { const bm = new THREE.MeshLambertMaterial({ color: 0x8a5a2e }), bt = new THREE.MeshLambertMaterial({ color: 0x5a3a1c });
@@ -1286,8 +1291,7 @@ export function startStreet(mount: HTMLElement): () => void {
         let poly = ring;
         for (let j = 0; j < seeds.length && poly.length > 2; j++) if (j !== i) { const dx = seeds[j][0] - seeds[i][0], dz = seeds[j][1] - seeds[i][1]; poly = clip(poly, dx, dz, (dx * (seeds[i][0] + seeds[j][0]) + dz * (seeds[i][1] + seeds[j][1])) / 2); }
         if (poly.length < 3) continue;
-        g.fillStyle = rr() < 0.5 ? `rgba(232,237,246,${(0.1 + rr() * 0.16).toFixed(3)})` : `rgba(8,10,16,${(0.16 + rr() * 0.2).toFixed(3)})`;   // a slab that has tilted up catches the light, one that has sunk is darker
-        g.beginPath(); poly.forEach((p, k) => g[k ? "lineTo" : "moveTo"](px(p[0]), pz(p[1]))); g.closePath(); g.fill();
+        rr(); rr();                                                      // (the slabs are not filled in any more: the road keeps its own colour, only the cracks show)
         for (let k = 0; k < poly.length; k++) {
           const a = poly[k], b = poly[(k + 1) % poly.length], ra = Math.hypot(a[0] / RX, a[1] / RZ), rb = Math.hypot(b[0] / RX, b[1] / RZ);
           if (ra > 0.93 && rb > 0.93) continue;                           // no hard outline round the whole patch
@@ -1312,7 +1316,7 @@ export function startStreet(mount: HTMLElement): () => void {
       for (const s of segs) { g.lineWidth = (s[4] + 0.08) * PXU; g.beginPath(); g.moveTo(px(s[0]) + 1.6, pz(s[1]) + 1.6); g.lineTo(px(s[2]) + 1.6, pz(s[3]) + 1.6); g.stroke(); }
       g.strokeStyle = "rgba(8,10,15,0.97)";                               // the gaps themselves
       for (const s of segs) { g.lineWidth = Math.max(1.4, s[4] * PXU); g.beginPath(); g.moveTo(px(s[0]), pz(s[1])); g.lineTo(px(s[2]), pz(s[3])); g.stroke(); }
-      for (let i = 0; i < 120; i++) {                                     // chips and grit thrown out of it
+      for (let i = 0; i < 0; i++) {                                       // (no coloured chips and grit: only cracks)
         const r = Math.pow(rr(), 0.7), a = rr() * Math.PI * 2, x = Math.cos(a) * r * RX * 1.15, z = Math.sin(a) * r * RZ * 1.15, s = 0.06 + rr() * 0.13, rot = rr() * 3;
         g.fillStyle = rr() < 0.55 ? "rgba(226,231,240,0.55)" : "rgba(8,10,15,0.7)"; g.beginPath();
         for (let k = 0; k < 4; k++) { const aa = rot + k * 1.57 + (rr() - 0.5) * 0.7, rr2 = s * (0.7 + rr() * 0.6); g[k ? "lineTo" : "moveTo"](px(x + Math.cos(aa) * rr2), pz(z + Math.sin(aa) * rr2)); }
@@ -1327,7 +1331,7 @@ export function startStreet(mount: HTMLElement): () => void {
       cx2.fillStyle = grad; cx2.beginPath(); for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2, r = 112 * (0.8 + rr() * 0.28); cx2[i ? "lineTo" : "moveTo"](128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } cx2.closePath(); cx2.fill();
       const tex2 = new THREE.CanvasTexture(cv2); tex2.colorSpace = THREE.SRGBColorSpace;
       const pmat = new THREE.MeshBasicMaterial({ map: tex2, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      const pit = new THREE.Mesh(new THREE.PlaneGeometry(15.5, 20.5).rotateX(-Math.PI / 2), pmat); pit.position.y = 0.01; crack.add(pit);
+      const pit = new THREE.Mesh(new THREE.PlaneGeometry(15.5, 20.5).rotateX(-Math.PI / 2), pmat); pit.position.y = 0.01; pit.visible = false; crack.add(pit);   // no darker patch under him: just cracks in the road
       crack.visible = false; crack.userData.mats = [mat, pmat]; sc.add(crack); disposables.push(mat, pmat, tex, tex2, net.geometry, pit.geometry); }
     // dust and tyre smoke
     const dustPool: { s: THREE.Sprite; born: number; vx: number; vz: number; x: number; y: number; z: number; size: number }[] = []; let dustI = 0;
@@ -1345,7 +1349,7 @@ export function startStreet(mount: HTMLElement): () => void {
     let codeWas = false, santaFree = false, popT = 0, ambSpawned = false, lastDust = 0; const fs = new THREE.Vector3(), L0 = new THREE.Vector3(), SPT = new THREE.Vector3(), FL = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3();
     const freeSanta = () => { if (santaFree) return; santaFree = true; santa.root.getWorldPosition(fs); sc.add(santa.root); santa.root.position.copy(fs); santa.root.scale.setScalar(SS); santa.root.visible = true; santa.legs.forEach((l) => l.rotation.set(0, 0, 0)); bag.visible = true; };
     const seatSanta = () => { santaFree = false; flyer.add(santa.root); santa.root.scale.setScalar(0.5); santa.root.rotation.set(0, Math.PI / 2, 0); santa.root.position.set(0.3, 1.5, 0); santa.root.visible = true; santa.body.rotation.set(0, 0, 0); santa.legs.forEach((l) => (l.rotation.set(-1.45, 0, 0))); bag.visible = false; };
-    const endCode = () => { codeWas = false; santa.resetLimit(); medics.forEach((md) => { md.resetLimit(); strideK.delete(md); }); strideK.delete(santa); camBlend.k = 0; seatSanta(); sleigh.scale.setScalar(2.3); sleigh.visible = false; amb.g.visible = false; crack.visible = false; codeHalt.on = false; codeHalt.noCross = false; dynBoxes.length = 0; yLieSet = false; ambSpawned = false; medics.forEach((md) => (md.root.visible = false)); amb.openDoors(0); for (const d of dustPool) d.s.visible = false; };
+    const endCode = () => { codeWas = false; santa.resetLimit(); medics.forEach((md) => { md.resetLimit(); strideK.delete(md); }); strideK.delete(santa); camBlend.k = 0; seatSanta(); sleigh.scale.setScalar(2.3); sleigh.visible = false; amb.g.visible = false; crack.visible = false; lieSh.visible = false; codeHalt.on = false; codeHalt.noCross = false; dynBoxes.length = 0; yLieSet = false; ambSpawned = false; medics.forEach((md) => (md.root.visible = false)); amb.openDoors(0); for (const d of dustPool) d.s.visible = false; };
     const aim = (a: Wobbly3D, dx: number, dz: number) => { a.root.rotation.y = Math.atan2(dx, dz); };
     const strideK = new WeakMap<Wobbly3D, number>();                    // how hard each of them is walking, eased so that starting and stopping a walk is not a snap
     const stride = (a: Wobbly3D, ph: number, k = 1) => { const c = (strideK.get(a) ?? 0), n = c + (k - c) * (1 - Math.exp(-fdt * 8)); strideK.set(a, n); a.arms[0].rotation.set(0, 0, 0.3); a.arms[1].rotation.set(0, 0, -0.3); a.walk(ph, n); };
@@ -1464,10 +1468,12 @@ export function startStreet(mount: HTMLElement): () => void {
       }
       santa.limit(fdt); santa.finish(fdt);                                 // a pose that changes in one frame glides; then elbows, knees, wrists and the bend of his back follow whatever pose he is in
       if (after) after();                                                  // poses that need an elbow or knee of their own go on top
+      lieSh.visible = false;
       if (ground) {                                                        // he lies ON the road: his height comes from the pose he is in, so his back (or his seat, or his heels) just touches it; frozen once he is lifted
         if (!yLieSet) { yLieSet = true; yLieS = YL; }
         if (STR.cLift < 0.01) yLieS += (groundOf(santa) - yLieS) * (1 - Math.exp(-fdt * 16));
         S.position.y = yLieS + lift;
+        lieSh.visible = true; lieSh.position.set(S.position.x, 0.17, S.position.z); lieSh.rotation.y = Math.atan2(dir.x, dir.z);
       }
       // ---- the crack in the road appears when he lands: a big patch of it, long ways along the street, with him in the middle
       { const hit = m >= T_HIT && m < STOP + T_GO + 6.5; crack.visible = hit; const ck = hit ? Math.min(1, (m - T_HIT) * 8) * (1 - sm01(0, 1, (m - (STOP + T_GO + 3.5)) / 3)) : 0, cms = crack.userData.mats as THREE.MeshBasicMaterial[]; cms[0].opacity = 0.9 * ck; cms[1].opacity = ck; cms[0].color.setScalar(1 - 0.62 * curEnv.night);   // the broken road is not lit by itself: after dark it is as dim as the road round it
