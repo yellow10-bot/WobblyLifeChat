@@ -719,7 +719,7 @@ export function startStreet(mount: HTMLElement): () => void {
       const free = pool.filter((m) => !vehs.some((o) => o.m === m) && !(m === pool[4] && (scenes.active() === "delivery" || scenes.pending() === "delivery")) && !(m === pool[5] && (scenes.active() === "pizza" || scenes.pending() === "pizza"))); if (!free.length) return;   // (the big white pickup stays off the road while the delivery truck, and the van while the pizza van, which are the same models, are out)
       c.m.g.visible = false; c.m = free[Math.floor(Math.random() * free.length)]; dress(c.m); c.m.g.visible = true;
     };
-    const roadClear = () => vehs.every((c) => { if (c.park?.state === "parked") return true; const d = (CT - c.t) * c.dirn; return !(d > -16 && d < 80); });   // a truck that is parked, and staying put, is no danger to anyone crossing
+    const roadClear = () => vehs.every((c) => { if (c.park?.state === "parked") return true; const d = (CT - c.t) * c.dirn; if (c.v < 0.3 && Math.abs(d) > 11) return true; return !(d > -16 && d < 80); });   // (a car that is standing still in a queue, well away from the zebra, is no danger either: otherwise people wait at the kerb for as long as the queue lasts)   // a truck that is parked, and staying put, is no danger to anyone crossing
     const tickCars = (dt: number, time: number) => {
       const pedOn = crowd.some((k) => k.cross), nk = Math.min(1, Math.max(curEnv.night, curEnv.dusk * 0.7) * 1.3);
       for (const c of vehs) {
