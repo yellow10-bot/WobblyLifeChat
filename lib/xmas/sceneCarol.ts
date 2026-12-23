@@ -11,7 +11,7 @@ const NOTE_COLS = [0xffc23a, 0xff5f9e, 0x4aa8ff, 0x58d66a, 0xff7a3a];
 export function startCarol(kit: Kit): Scene | null {
   const ctx = kit, A = ctx.alongYaw;
   const S = (t: number, off: number): V2 => { const p = ctx.at(t, off); return [p.x, p.z]; };
-  const n = ctx.low ? 3 : 4, tc = 35.0 + Math.random() * 1.5, oc = 22.8, gap = n === 4 ? 4.5 : 4.8;
+  const n = ctx.low ? 3 : 4, tc = 40.0 + Math.random() * 1.5, oc = 22.8, gap = n === 4 ? 6.6 : 7.0;
   const base = Math.floor(Math.random() * WINTER.length), T_SING = 20 + Math.random() * 4;
   const books = songbookGeo(); ctx.own(books);
   const tex = [noteTexture(0), noteTexture(1)]; tex.forEach((t) => ctx.own(t));

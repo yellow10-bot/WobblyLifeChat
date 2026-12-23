@@ -915,10 +915,10 @@ export function startStreet(mount: HTMLElement): () => void {
       let hit = false, nx = 0, nz = 0;
       for (const o of crowd) {                                         // Wobblys give each other room: they ease apart and both step to their own right, so two walking towards each other pass instead of walking through
         if (o === k || !o.w.root.visible) continue;
-        const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 4.5 || Math.abs(dz) > 4.5) continue;
+        const dx = k.x - o.x, dz = k.z - o.z; if (Math.abs(dx) > 5.5 || Math.abs(dz) > 5.5) continue;
         const d = Math.hypot(dx, dz), moving = k.speed > 0.3 || o.speed > 0.3;
         if (!moving && (k.regular || o.regular)) continue;               // (people browsing at a stall stay where they are)
-        const m = moving ? 4.2 : 3.4; if (d >= m) continue;              // two people just standing about also keep a little room between them
+        const m = moving ? 5.0 : 4.0; if (d >= m) continue;              // two people just standing about also keep a little room between them
         const u = d > 1e-4 ? 1 / d : 0, pen = (m - d) / m, ex = d > 1e-4 ? dx * u : Math.cos(k.i), ez = d > 1e-4 ? dz * u : Math.sin(k.i);
         const ease = moving ? 1 : 0.3; k.x += ex * pen * 5.5 * ease * dt; k.z += ez * pen * 5.5 * ease * dt;
         if (k.speed > 0.3) { k.x += Math.cos(k.heading) * pen * 3.5 * dt; k.z -= Math.sin(k.heading) * pen * 3.5 * dt; }
